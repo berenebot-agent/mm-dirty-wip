@@ -412,8 +412,8 @@ dialog.inbox-settings .email-field,dialog.inbox-settings .inbox-schedule-grid,di
 .email-field select{border-radius:0 6px 6px 0;border-left:0;max-width:50%}
 .row-link{cursor:pointer}
 .row-link:hover td{background:var(--mm-accent-bg)}
-.key-fields[data-type=api]>label:first-child{display:flex;align-items:center;gap:8px;margin:4px 0 10px}
-.key-fields[data-type=api]>label:first-child input{width:auto;margin:0}
+.key-fields[data-type=api]>label:first-child{display:flex;align-items:flex-start;gap:8px;margin:4px 0 10px}
+.key-fields[data-type=api]>label:first-child input{width:16px;height:16px;margin:2px 0 0;flex:0 0 auto}
 .key-matrix{width:100%;margin:6px 0}
 .key-matrix th,.key-matrix td{padding:6px 8px;border-bottom:1px solid var(--mm-divider);vertical-align:middle}
 .key-matrix td:last-child,.key-matrix th:last-child{text-align:right}
