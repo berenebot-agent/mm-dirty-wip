@@ -8783,3 +8783,14 @@ function syncReconnectBanner(conn, inboxID) {
     });
   });
 })();
+
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('[data-reveal]');
+  if (!b) return;
+  var t = document.getElementById(b.getAttribute('data-reveal'));
+  if (!t) return;
+  t.hidden = false;
+  b.hidden = true;
+  var i = t.querySelector('input');
+  if (i) i.focus();
+});

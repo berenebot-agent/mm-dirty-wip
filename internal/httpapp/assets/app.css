@@ -1046,3 +1046,6 @@ td.actions>form{display:inline-block}
   .access-row .seg label,.access-row .seg button{min-width:0;flex:1 1 0;padding-left:4px;padding-right:4px}
   .access-domain-send-spacer{display:none}
 }
+.compose-cc-line{display:flex;justify-content:space-between;align-items:baseline}
+.compose-opt-links{display:flex;gap:12px}
+.compose-opt-links .linklike[hidden],#compose-cc[hidden],#compose-bcc[hidden],#compose-replyto[hidden]{display:none}
