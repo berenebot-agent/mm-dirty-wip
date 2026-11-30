@@ -480,12 +480,14 @@ func CleanReplyTo(in []string) ([]string, error) {
 	out := []string{}
 	seen := map[string]bool{}
 	for _, v := range in {
-		v = strings.TrimSpace(v)
-		if v == "" {
-			continue
-		}
+		// Only blanks are trimmed before the control-character check, so a
+		// leading or trailing CR/LF is rejected rather than silently stripped.
+		v = strings.Trim(v, " \t")
 		if HasControlChars(v) {
 			return nil, fmt.Errorf("reply-to address contains control characters")
+		}
+		if v == "" {
+			continue
 		}
 		a, err := mail.ParseAddress(v)
 		if err != nil {
@@ -574,7 +576,14 @@ func buildMessage(from Address, to, cc, bcc, replyTo []string, subject, text, ht
 		fmt.Fprintf(w, "Bcc: %s\r\n", strings.Join(bcc, ", "))
 	}
 	if len(replyTo) > 0 {
-		fmt.Fprintf(w, "Reply-To: %s\r\n", strings.Join(replyTo, ", "))
+		// Each address is serialized by net/mail (as a bare addr-spec), so a
+		// quoted local part ('"john doe"@example.com') keeps its quotes.
+		list := make([]string, 0, len(replyTo))
+		for _, a := range replyTo {
+			s := (&mail.Address{Address: a}).String()
+			list = append(list, strings.TrimSuffix(strings.TrimPrefix(s, "<"), ">"))
+		}
+		fmt.Fprintf(w, "Reply-To: %s\r\n", strings.Join(list, ", "))
 	}
 	fmt.Fprintf(w, "Subject: %s\r\n", mime.QEncoding.Encode("utf-8", subject))
 	fmt.Fprintf(w, "Date: %s\r\n", date.Format(time.RFC1123Z))

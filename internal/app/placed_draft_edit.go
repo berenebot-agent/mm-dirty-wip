@@ -105,6 +105,18 @@ func (m *RemoteMailboxService) SavePlacedDraft(ctx context.Context, p model.Prin
 	if err != nil {
 		return "", err
 	}
+	// An empty Reply-To takes the inbox default, as the compose form says and as
+	// a Mammoth Mail draft does when it is saved.
+	if f.ReplyTo, err = mailparse.CleanReplyTo(f.ReplyTo); err != nil {
+		return "", err
+	}
+	if len(f.ReplyTo) == 0 {
+		inbox, ierr := m.Service.Store.GetInboxInternal(ctx, p.AccountID, inboxID)
+		if ierr != nil {
+			return "", ierr
+		}
+		f.ReplyTo = append([]string(nil), inbox.ReplyTo...)
+	}
 	// A save without a marker has nothing to prove the editor saw the current
 	// copy, so it is refused rather than allowed to overwrite blindly.
 	if strings.TrimSpace(marker) == "" {
@@ -157,6 +169,7 @@ func (m *RemoteMailboxService) SavePlacedDraft(ctx context.Context, p model.Prin
 		}
 		saved, e := m.Microsoft.UpdateDraft(ctx, t, c.Mailbox, provider, microsoft.DraftEdit{
 			Subject: f.Subject, Text: f.Text, HTML: f.HTML, To: f.To, CC: f.CC, BCC: f.BCC,
+			ReplyTo: f.ReplyTo,
 			IfMatch: live.etag,
 		})
 		if e != nil {

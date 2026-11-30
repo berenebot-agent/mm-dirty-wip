@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { Ajv } from "ajv";
 import { moveSingleAccountChannelSectionToDefaultAccount } from "openclaw/plugin-sdk/setup";
 import { resolveMammothMailAccount } from "../src/accounts.js";
 import {
@@ -10,31 +11,45 @@ import {
   parseSetupCode,
 } from "../src/setup.js";
 
-test("manifest accepts required credentials at the root or per named account", () => {
+// The manifest's channel schema is compiled and run against real config
+// examples, so the test proves what it accepts and refuses rather than how the
+// schema happens to be written.
+const validateChannelConfig = (() => {
   const manifest = JSON.parse(
     readFileSync(new URL("../../openclaw.plugin.json", import.meta.url), "utf8"),
   );
-  const schema = manifest.channelConfigs.mammothmail.schema;
-  assert.deepEqual(schema.anyOf, [
-    { required: ["baseUrl", "gatewayId", "secret"] },
-    { required: ["accounts"] },
-  ]);
-  assert.deepEqual(schema.allOf[0], {
-    if: {
-      anyOf: [
-        { required: ["baseUrl"] },
-        { required: ["gatewayId"] },
-        { required: ["secret"] },
-      ],
-    },
-    then: { required: ["baseUrl", "gatewayId", "secret"] },
-  });
-  assert.deepEqual(schema.properties.accounts.additionalProperties.required, [
-    "baseUrl",
-    "gatewayId",
-    "secret",
-  ]);
-  assert.equal(schema.properties.accounts.minProperties, 1);
+  return new Ajv({ allErrors: true, strict: false }).compile(
+    manifest.channelConfigs.mammothmail.schema,
+  );
+})();
+
+const creds = { baseUrl: "https://mail.example.com", gatewayId: "gw_1", secret: "s" };
+
+test("manifest accepts credentials at the root, per named account, or both", () => {
+  for (const [name, config] of Object.entries({
+    root: { ...creds },
+    "root with options": { ...creds, enabled: true, dmPolicy: "open", allowFrom: ["a@b.test"] },
+    "named accounts": { accounts: { work: { ...creds }, home: { ...creds, name: "Home" } } },
+    "root and accounts": { ...creds, accounts: { work: { ...creds } } },
+  })) {
+    assert.ok(validateChannelConfig(config), `${name}: ${JSON.stringify(validateChannelConfig.errors)}`);
+  }
+});
+
+test("manifest rejects missing, partial or unknown configuration", () => {
+  for (const [name, config] of Object.entries({
+    empty: {},
+    "options only": { enabled: true },
+    "partial root": { baseUrl: creds.baseUrl, gatewayId: creds.gatewayId },
+    "partial root beside accounts": { secret: "s", accounts: { work: { ...creds } } },
+    "empty accounts": { accounts: {} },
+    "account missing secret": { accounts: { work: { baseUrl: creds.baseUrl, gatewayId: creds.gatewayId } } },
+    "unknown root key": { ...creds, bogus: 1 },
+    "unknown account key": { accounts: { work: { ...creds, bogus: 1 } } },
+    "bad dmPolicy": { ...creds, dmPolicy: "everyone" },
+  })) {
+    assert.equal(validateChannelConfig(config), false, `${name} was accepted`);
+  }
 });
 
 test("named-account setup writes credentials under accounts", () => {

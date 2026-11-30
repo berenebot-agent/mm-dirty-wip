@@ -417,9 +417,42 @@ func TestCleanReplyTo(t *testing.T) {
 	if strings.Join(got, ",") != "help@x.test,other@x.test" {
 		t.Fatalf("cleaned %v", got)
 	}
-	for _, bad := range [][]string{{"nope"}, {"a@x.test\nb"}, {"a@x.test", "b@x.test", "c@x.test", "d@x.test", "e@x.test", "f@x.test"}} {
+	for _, bad := range [][]string{{"nope"}, {"a@x.test\nb"}, {"a@x.test\r\n"}, {"\na@x.test"}, {"\ra@x.test "}, {"a@x.test", "b@x.test", "c@x.test", "d@x.test", "e@x.test", "f@x.test"}} {
 		if _, err := mailparse.CleanReplyTo(bad); err == nil {
 			t.Errorf("accepted %q", bad)
 		}
+	}
+}
+
+// TestCleanReplyToKeepsBlanksTrimmable: surrounding spaces and tabs are still
+// tolerated; only CR/LF and other control characters are refused.
+func TestCleanReplyToKeepsBlanksTrimmable(t *testing.T) {
+	got, err := mailparse.CleanReplyTo([]string{"\t a@x.test \t"})
+	if err != nil || strings.Join(got, ",") != "a@x.test" {
+		t.Fatalf("cleaned %v, %v", got, err)
+	}
+}
+
+// TestReplyToQuotedLocalPartRoundTrip proves a valid quoted local part survives
+// normalization and is written as a parseable header, not a bare
+// 'john doe@example.com'.
+func TestReplyToQuotedLocalPartRoundTrip(t *testing.T) {
+	clean, err := mailparse.CleanReplyTo([]string{`"john doe"@example.com`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := mailparse.BuildMessage(mailparse.Address{Address: "hermes@example.com"}, []string{"friend@example.net"}, nil, nil, clean, "Subject", "body", "", "<q@example.com>", "", nil, time.Now(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "\r\nReply-To: \"john doe\"@example.com\r\n") {
+		t.Fatalf("Reply-To header not quoted:\n%s", raw)
+	}
+	parsed, err := mailparse.ParseBytes(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(parsed.ReplyTo) != 1 || parsed.ReplyTo[0] != clean[0] {
+		t.Fatalf("parsed Reply-To %v, want %v", parsed.ReplyTo, clean)
 	}
 }

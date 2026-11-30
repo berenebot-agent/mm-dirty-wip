@@ -1734,7 +1734,11 @@ type SendInput struct {
 	BCC         []string `json:"bcc,omitempty"`
 	// ReplyTo is the optional per-message Reply-To list (distinct from
 	// ReplyToMessageID, which threads a reply).
-	ReplyTo            []string         `json:"reply_to,omitempty"`
+	ReplyTo []string `json:"reply_to,omitempty"`
+	// ReplyToFrozen makes an empty ReplyTo authoritative: the inbox default is
+	// not applied. Approval sends set it, so a default configured after a draft
+	// was reviewed never changes what the approver authorized. Never from JSON.
+	ReplyToFrozen      bool             `json:"-"`
 	Subject            string           `json:"subject"`
 	Text               string           `json:"text"`
 	HTML               string           `json:"html,omitempty"`
@@ -1847,6 +1851,22 @@ func idemRequestHash(in SendInput) string {
 }
 
 func (s *Service) sendWithLimit(ctx context.Context, accountID string, in SendInput, idem string, limited bool) (result SendResult, err error) {
+	inbox, err := s.Store.GetInboxInternal(ctx, accountID, in.InboxID)
+	if err != nil {
+		return SendResult{}, err
+	}
+	// Resolve the effective Reply-To before the request is fingerprinted, so the
+	// idempotency hash binds exactly the list written into the stored MIME (an
+	// inherited inbox default included) and a replay can rebuild it from there.
+	// No Reply-To of its own takes the inbox default unless the input is frozen.
+	replyTo, err := mailparse.CleanReplyTo(in.ReplyTo)
+	if err != nil {
+		return SendResult{}, err
+	}
+	if len(replyTo) == 0 && !in.ReplyToFrozen {
+		replyTo = append([]string(nil), inbox.ReplyTo...)
+	}
+	in.ReplyTo = replyTo
 	if idem != "" {
 		// Atomically claim the idempotency key before doing any work so two
 		// concurrent requests with the same key cannot both enqueue.
@@ -1881,10 +1901,6 @@ func (s *Service) sendWithLimit(ctx context.Context, accountID string, in SendIn
 	if limited && !s.sendLim.Allow(accountID) {
 		return SendResult{}, ErrRateLimited
 	}
-	inbox, err := s.Store.GetInboxInternal(ctx, accountID, in.InboxID)
-	if err != nil {
-		return SendResult{}, err
-	}
 	// Resolve the sender before anything is built. The chosen address may be an
 	// alias on another domain of the account, in which case that domain's
 	// sending configuration and DKIM identity are used, and the alias's own
@@ -1914,15 +1930,6 @@ func (s *Service) sendWithLimit(ctx context.Context, accountID string, in SendIn
 	bcc, err := cleanAddresses(in.BCC)
 	if err != nil {
 		return SendResult{}, err
-	}
-	replyTo, err := mailparse.CleanReplyTo(in.ReplyTo)
-	if err != nil {
-		return SendResult{}, err
-	}
-	// No Reply-To of its own: take the inbox default (set in its Identity
-	// settings). It is written into the stored MIME like an explicit one.
-	if len(replyTo) == 0 {
-		replyTo = inbox.ReplyTo
 	}
 	subject := strings.TrimSpace(in.Subject)
 	if in.ReplyToMessageID != "" {
@@ -2200,6 +2207,17 @@ func (s *Service) replayDraftSend(ctx context.Context, p model.Principal, draftI
 	replayIn.Text = m.Text
 	replayIn.HTML = m.HTML
 	replayIn.ReplyToMessageID = m.InReplyTo
+	// The fingerprint bound the effective Reply-To (an inherited default
+	// included), which is exactly the stored MIME's header.
+	rawPath, perr := s.dataPath(m.RawPath)
+	if perr != nil {
+		return nil, nil
+	}
+	replyTo, rerr := storedReplyTo(rawPath)
+	if rerr != nil {
+		return nil, nil
+	}
+	replayIn.ReplyTo = replyTo
 	atts, aerr := s.deliveryAttachments(m)
 	if aerr != nil {
 		return nil, nil

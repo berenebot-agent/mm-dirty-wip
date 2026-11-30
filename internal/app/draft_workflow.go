@@ -376,6 +376,8 @@ func (s *Service) ApproveDraft(ctx context.Context, p model.Principal, draftID, 
 	in.CC = d.CC
 	in.BCC = d.BCC
 	in.ReplyTo = d.ReplyTo
+	// The approver reviewed this exact list; an empty one stays empty.
+	in.ReplyToFrozen = true
 	in.Subject = d.Subject
 	in.Text = d.Text
 	in.HTML = d.HTML
@@ -450,6 +452,7 @@ func (s *Service) ApproveExternal(ctx context.Context, accountID, inboxID, reque
 		CC:               d.CC,
 		BCC:              d.BCC,
 		ReplyTo:          d.ReplyTo,
+		ReplyToFrozen:    true,
 		Subject:          d.Subject,
 		Text:             d.Text,
 		HTML:             d.HTML,
