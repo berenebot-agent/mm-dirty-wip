@@ -36,6 +36,7 @@ var ErrPlacedDraftChanged = errors.New("the draft changed in the connected mailb
 // PlacedDraftFields is the editable envelope of a placed draft.
 type PlacedDraftFields struct {
 	To, CC, BCC           []string
+	ReplyTo               []string
 	Subject, Text, HTML   string
 	FromAddress, FromName string
 }
@@ -104,6 +105,18 @@ func (m *RemoteMailboxService) SavePlacedDraft(ctx context.Context, p model.Prin
 	if err != nil {
 		return "", err
 	}
+	// An empty Reply-To takes the inbox default, as the compose form says and as
+	// a Mammoth Mail draft does when it is saved.
+	if f.ReplyTo, err = mailparse.CleanReplyTo(f.ReplyTo); err != nil {
+		return "", err
+	}
+	if len(f.ReplyTo) == 0 {
+		inbox, ierr := m.Service.Store.GetInboxInternal(ctx, p.AccountID, inboxID)
+		if ierr != nil {
+			return "", ierr
+		}
+		f.ReplyTo = append([]string(nil), inbox.ReplyTo...)
+	}
 	// A save without a marker has nothing to prove the editor saw the current
 	// copy, so it is refused rather than allowed to overwrite blindly.
 	if strings.TrimSpace(marker) == "" {
@@ -156,6 +169,7 @@ func (m *RemoteMailboxService) SavePlacedDraft(ctx context.Context, p model.Prin
 		}
 		saved, e := m.Microsoft.UpdateDraft(ctx, t, c.Mailbox, provider, microsoft.DraftEdit{
 			Subject: f.Subject, Text: f.Text, HTML: f.HTML, To: f.To, CC: f.CC, BCC: f.BCC,
+			ReplyTo: f.ReplyTo,
 			IfMatch: live.etag,
 		})
 		if e != nil {
@@ -391,7 +405,7 @@ func (m *RemoteMailboxService) rebuildPlacedDraft(ctx context.Context, p model.P
 	if date.IsZero() {
 		date = time.Now().UTC()
 	}
-	raw, err := mailparse.BuildDraftMessage(from, f.To, f.CC, f.BCC, f.Subject, f.Text, f.HTML, messageID, parsed.InReplyTo, parsed.References, date.UTC(), parts)
+	raw, err := mailparse.BuildDraftMessage(from, f.To, f.CC, f.BCC, f.ReplyTo, f.Subject, f.Text, f.HTML, messageID, parsed.InReplyTo, parsed.References, date.UTC(), parts)
 	if err != nil {
 		return nil, err
 	}
@@ -405,7 +419,7 @@ func placedDraftFromFile(path string) (PlacedDraft, error) {
 		return PlacedDraft{}, err
 	}
 	out := PlacedDraft{Fields: PlacedDraftFields{
-		To: parsed.To, CC: parsed.CC, BCC: parsed.BCC, Subject: parsed.Subject, Text: parsed.Text, HTML: parsed.HTML,
+		To: parsed.To, CC: parsed.CC, BCC: parsed.BCC, ReplyTo: parsed.ReplyTo, Subject: parsed.Subject, Text: parsed.Text, HTML: parsed.HTML,
 		FromAddress: parsed.From.Address, FromName: parsed.From.Name,
 	}}
 	for _, a := range parsed.Attachments {

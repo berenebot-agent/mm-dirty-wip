@@ -34,6 +34,8 @@ type fakeGraphDraft struct {
 	folder    string
 	patches   int
 	ifMatch   []string
+	// replyTo is the Reply-To list the last PATCH carried.
+	replyTo []string
 	// beforePatch runs once, under the lock, just before the first PATCH is judged.
 	beforePatch func(f *fakeGraphDraft)
 }
@@ -92,9 +94,18 @@ func (f *fakeGraphDraft) handler(t *testing.T) http.Handler {
 			}
 			var body struct {
 				Subject string `json:"subject"`
+				ReplyTo []struct {
+					EmailAddress struct {
+						Address string `json:"address"`
+					} `json:"emailAddress"`
+				} `json:"replyTo"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			f.subject = body.Subject
+			f.replyTo = nil
+			for _, a := range body.ReplyTo {
+				f.replyTo = append(f.replyTo, a.EmailAddress.Address)
+			}
 			f.changeKey++
 			f.patches++
 			_ = json.NewEncoder(w).Encode(f.message())
@@ -254,5 +265,38 @@ func TestGraphPlacedDraftSaveRefusesAStaleMarker(t *testing.T) {
 	defer f.mu.Unlock()
 	if f.patches != 0 {
 		t.Fatal("a stale save reached Graph")
+	}
+}
+
+// TestGraphPlacedDraftSaveAppliesReplyTo proves an Outlook draft edit carries
+// its Reply-To to Graph, and that an empty one takes the inbox default the
+// compose form shows rather than silently saving none.
+func TestGraphPlacedDraftSaveAppliesReplyTo(t *testing.T) {
+	t.Parallel()
+	f := &fakeGraphDraft{changeKey: 1, subject: "Original"}
+	svc, p, box, rm, id := graphDraftEnv(t, f)
+	ctx := context.Background()
+	if err := svc.Store.SetInboxReplyTo(ctx, p.AccountID, box.ID, []string{"desk@remote.example"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		in   []string
+		want string
+	}{{nil, "desk@remote.example"}, {[]string{"Me@Elsewhere.org"}, "me@elsewhere.org"}} {
+		pd, err := rm.LoadPlacedDraft(ctx, p, box.ID, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fields := pd.Fields
+		fields.ReplyTo = tc.in
+		if _, err = rm.SavePlacedDraft(ctx, p, box.ID, id, fields, pd.Marker); err != nil {
+			t.Fatal(err)
+		}
+		f.mu.Lock()
+		got := strings.Join(f.replyTo, ",")
+		f.mu.Unlock()
+		if got != tc.want {
+			t.Fatalf("Reply-To %v saved as %q, want %q", tc.in, got, tc.want)
+		}
 	}
 }

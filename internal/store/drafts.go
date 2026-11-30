@@ -3,9 +3,11 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 
 	"github.com/dellarb/mammothmail/internal/idgen"
 	"github.com/dellarb/mammothmail/internal/limits"
+	"github.com/dellarb/mammothmail/internal/mailparse"
 	"github.com/dellarb/mammothmail/internal/model"
 )
 
@@ -25,9 +27,20 @@ func (s *Store) CreateDraft(ctx context.Context, p model.Principal, d model.Draf
 	if err != nil {
 		return model.Draft{}, err
 	}
+	if d.ReplyTo, err = mailparse.CleanReplyTo(d.ReplyTo); err != nil {
+		return model.Draft{}, err
+	}
+	// A draft that names no Reply-To takes the inbox default now, so the review
+	// page, approval email and fingerprint show what will actually be sent and
+	// a later change to the default never alters a draft already awaiting approval.
+	if len(d.ReplyTo) == 0 {
+		if d.ReplyTo, err = inboxDefaultReplyTo(ctx, tx, p.AccountID, d.InboxID); err != nil {
+			return model.Draft{}, err
+		}
+	}
 	id := idgen.New("drf")
 	now := nowText()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO drafts(id,account_id,inbox_id,reply_to_message_id,from_address,from_name,to_json,cc_json,bcc_json,subject,text_body,html_body,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, id, p.AccountID, d.InboxID, d.ReplyToMessageID, from.Address, from.Name, jsonString(d.To), jsonString(d.CC), jsonString(d.BCC), d.Subject, d.Text, d.HTML, model.DraftStatusDraft, now, now); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO drafts(id,account_id,inbox_id,reply_to_message_id,from_address,from_name,to_json,cc_json,bcc_json,reply_to_json,subject,text_body,html_body,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, id, p.AccountID, d.InboxID, d.ReplyToMessageID, from.Address, from.Name, jsonString(d.To), jsonString(d.CC), jsonString(d.BCC), jsonString(d.ReplyTo), d.Subject, d.Text, d.HTML, model.DraftStatusDraft, now, now); err != nil {
 		return model.Draft{}, err
 	}
 	d.FromAddress = from.Address
@@ -43,20 +56,23 @@ func (s *Store) CreateDraft(ctx context.Context, p model.Principal, d model.Draf
 }
 func scanDraft(row interface{ Scan(...any) error }) (model.Draft, error) {
 	var d model.Draft
-	var to, cc, bcc, created, updated string
-	err := row.Scan(&d.ID, &d.InboxID, &d.ReplyToMessageID, &d.FromAddress, &d.FromName, &to, &cc, &bcc, &d.Subject, &d.Text, &d.HTML, &d.Status, &created, &updated)
+	var to, cc, bcc, replyTo, created, updated string
+	err := row.Scan(&d.ID, &d.InboxID, &d.ReplyToMessageID, &d.FromAddress, &d.FromName, &to, &cc, &bcc, &replyTo, &d.Subject, &d.Text, &d.HTML, &d.Status, &created, &updated)
 	if err != nil {
 		return d, err
 	}
 	d.To = decodeStrings(to)
 	d.CC = decodeStrings(cc)
 	d.BCC = decodeStrings(bcc)
+	if list := decodeStrings(replyTo); len(list) > 0 {
+		d.ReplyTo = list
+	}
 	d.CreatedAt = parseTime(created)
 	d.UpdatedAt = parseTime(updated)
 	return d, nil
 }
 func (s *Store) GetDraft(ctx context.Context, p model.Principal, id string) (model.Draft, error) {
-	d, err := scanDraft(s.read.QueryRowContext(ctx, `SELECT id,inbox_id,reply_to_message_id,from_address,from_name,to_json,cc_json,bcc_json,subject,text_body,html_body,status,created_at,updated_at FROM drafts WHERE id=? AND account_id=?`, id, p.AccountID))
+	d, err := scanDraft(s.read.QueryRowContext(ctx, `SELECT id,inbox_id,reply_to_message_id,from_address,from_name,to_json,cc_json,bcc_json,reply_to_json,subject,text_body,html_body,status,created_at,updated_at FROM drafts WHERE id=? AND account_id=?`, id, p.AccountID))
 	if err == sql.ErrNoRows {
 		return d, ErrNotFound
 	}
@@ -87,7 +103,7 @@ func (s *Store) attachDraftAttachments(ctx context.Context, accountID string, dr
 // GetDraftInternal loads a draft without a principal. It is used by the
 // external email approval path, which has already proved the decision.
 func (s *Store) GetDraftInternal(ctx context.Context, accountID, id string) (model.Draft, error) {
-	d, err := scanDraft(s.read.QueryRowContext(ctx, `SELECT id,inbox_id,reply_to_message_id,from_address,from_name,to_json,cc_json,bcc_json,subject,text_body,html_body,status,created_at,updated_at FROM drafts WHERE id=? AND account_id=?`, id, accountID))
+	d, err := scanDraft(s.read.QueryRowContext(ctx, `SELECT id,inbox_id,reply_to_message_id,from_address,from_name,to_json,cc_json,bcc_json,reply_to_json,subject,text_body,html_body,status,created_at,updated_at FROM drafts WHERE id=? AND account_id=?`, id, accountID))
 	if err == sql.ErrNoRows {
 		return d, ErrNotFound
 	}
@@ -103,7 +119,7 @@ func (s *Store) ListDraftsPaged(ctx context.Context, p model.Principal, inboxID,
 	if inboxID != "" && !p.CanAssist(inboxID) {
 		return nil, ErrForbidden
 	}
-	q := `SELECT id,inbox_id,reply_to_message_id,from_address,from_name,to_json,cc_json,bcc_json,subject,text_body,html_body,status,created_at,updated_at FROM drafts WHERE account_id=?`
+	q := `SELECT id,inbox_id,reply_to_message_id,from_address,from_name,to_json,cc_json,bcc_json,reply_to_json,subject,text_body,html_body,status,created_at,updated_at FROM drafts WHERE account_id=?`
 	args := []any{p.AccountID}
 	if before != "" {
 		var beforeUpdated string
@@ -268,6 +284,17 @@ func (s *Store) UpdateDraft(ctx context.Context, p model.Principal, d model.Draf
 	if err != nil {
 		return model.Draft{}, err
 	}
+	if d.ReplyTo, err = mailparse.CleanReplyTo(d.ReplyTo); err != nil {
+		return model.Draft{}, err
+	}
+	// A draft that names no Reply-To takes the inbox default now, so the review
+	// page, approval email and fingerprint show what will actually be sent and
+	// a later change to the default never alters a draft already awaiting approval.
+	if len(d.ReplyTo) == 0 {
+		if d.ReplyTo, err = inboxDefaultReplyTo(ctx, tx, p.AccountID, d.InboxID); err != nil {
+			return model.Draft{}, err
+		}
+	}
 	status := model.DraftStatusDraft
 	// Attachments follow the draft when its inbox changes; the account total
 	// changes only by the body edit.
@@ -290,7 +317,7 @@ func (s *Store) UpdateDraft(ctx context.Context, p model.Principal, d model.Draf
 		}
 	}
 	now := nowText()
-	if _, err := tx.ExecContext(ctx, `UPDATE drafts SET inbox_id=?,reply_to_message_id=?,from_address=?,from_name=?,to_json=?,cc_json=?,bcc_json=?,subject=?,text_body=?,html_body=?,status=?,updated_at=? WHERE id=? AND account_id=?`, d.InboxID, d.ReplyToMessageID, from.Address, from.Name, jsonString(d.To), jsonString(d.CC), jsonString(d.BCC), d.Subject, d.Text, d.HTML, status, now, d.ID, p.AccountID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE drafts SET inbox_id=?,reply_to_message_id=?,from_address=?,from_name=?,to_json=?,cc_json=?,bcc_json=?,reply_to_json=?,subject=?,text_body=?,html_body=?,status=?,updated_at=? WHERE id=? AND account_id=?`, d.InboxID, d.ReplyToMessageID, from.Address, from.Name, jsonString(d.To), jsonString(d.CC), jsonString(d.BCC), jsonString(d.ReplyTo), d.Subject, d.Text, d.HTML, status, now, d.ID, p.AccountID); err != nil {
 		return model.Draft{}, err
 	}
 	d.FromAddress = from.Address
@@ -338,4 +365,22 @@ func (s *Store) DeleteDraftCascade(ctx context.Context, p model.Principal, id st
 		return nil, err
 	}
 	return paths, nil
+}
+
+// inboxDefaultReplyTo reads an inbox's default Reply-To list (never nil).
+func inboxDefaultReplyTo(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, accountID, inboxID string) ([]string, error) {
+	var raw string
+	if err := q.QueryRowContext(ctx, `SELECT reply_to_json FROM inboxes WHERE id=? AND account_id=?`, inboxID, accountID).Scan(&raw); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	list := decodeStrings(raw)
+	if list == nil {
+		list = []string{}
+	}
+	return list, nil
 }

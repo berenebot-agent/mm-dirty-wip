@@ -2177,7 +2177,7 @@
     button.classList.toggle('empty', !name);
     button.querySelector('.dashboard-row-group-name').textContent = name || 'Group';
     var label = table === 'inboxes' ? 'inbox' : 'client';
-    button.setAttribute('aria-label', 'Set group for ' + label + ' ' + (row.cells[0] ? row.cells[0].textContent.trim() : ''));
+    button.setAttribute('aria-label', 'Set group for ' + label + ' ' + (row.cells[0] ? row.cells[0].textContent.trim() : '') + (name ? '. Current group: ' + name : ''));
     button.title = name ? 'Group: ' + name : 'Set group';
   }
 
@@ -4972,6 +4972,10 @@ function clearUrlParams(names) {
       editPrimary = btn.dataset.address || '';
       editPrimaryName = btn.dataset.name || '';
       editDesired = btn.dataset.defaultSender || '';
+      var replyToEl = document.getElementById('inbox-edit-reply-to');
+      if (replyToEl) {
+        replyToEl.value = btn.dataset.replyTo || '';
+      }
       aliasEditor.setAliases(btn.dataset.aliases || '', btn.dataset.aliasNames || '');
       try {
         editExternal = JSON.parse(btn.dataset.externalAliases || '[]') || [];
@@ -8417,6 +8421,20 @@ function generateBearerSecret() {
 (function () {
   var sidebar = document.querySelector('[data-sidebar]');
   if (!sidebar) { return; }
+  var toggle = sidebar.querySelector('.mailnav-toggle');
+  if (toggle) {
+    var current = sidebar.querySelector('a.folder.active');
+    if (current) {
+      var label = current.querySelector('.labelname') || current.firstChild;
+      var name = label.textContent.trim();
+      toggle.querySelector('span').textContent = name;
+      toggle.setAttribute('aria-label', name + ' — switch folder or label');
+    }
+    toggle.addEventListener('click', function () {
+      toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
+    });
+    toggle.hidden = false;
+  }
   var inboxID = sidebar.getAttribute('data-inbox') || '';
   var folderNewDlg = document.getElementById('folder-new-dialog');
   var labelNewDlg = document.getElementById('label-new-dialog');
@@ -8765,3 +8783,14 @@ function syncReconnectBanner(conn, inboxID) {
     });
   });
 })();
+
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('[data-reveal]');
+  if (!b) return;
+  var t = document.getElementById(b.getAttribute('data-reveal'));
+  if (!t) return;
+  t.hidden = false;
+  b.hidden = true;
+  var i = t.querySelector('input');
+  if (i) i.focus();
+});

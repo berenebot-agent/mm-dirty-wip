@@ -165,6 +165,14 @@ principals; Assistant, Owner and Admin retain access to that field.
 From — the primary `address` or one of `aliases`; `""` clears it to the primary.
 An invalid value is rejected. The response includes `default_sender` when set.
 
+`reply_to` (optional, one address or an array of at most 5; `""` or `[]` clears it)
+is the inbox's default Reply-To. A send, reply, forward or new draft that names no
+`reply_to` of its own gets it; an explicit `reply_to` on the call replaces it, and
+there is no way to send without it other than clearing the setting. It is copied
+into a draft when the draft is saved, so a draft awaiting approval is not changed by
+later edits to the default. Validation is the same as on send (parseable addresses
+only). The response includes `reply_to` when set.
+
 `alias_names` (optional) maps an alias address to its sender display name, e.g.
 `{"sales@example.com":"Acme Sales"}`. When present without `aliases`, the
 existing alias set is kept and only the names are applied; with `aliases`, the
@@ -1200,6 +1208,9 @@ sent — in one request:
 - Draft reads include an `attachments` array, and
   `GET /v1/drafts/{id}/attachments/{attId}` downloads one attachment's bytes.
 - `sender` is accepted on draft writes as an alias for `from_address`.
+- `reply_to` (an array) is stored on the draft, shown on the approval review
+  and approval email, frozen into the approval fingerprint, and written as the
+  sent message's `Reply-To` header.
 - `POST /v1/drafts/{id}/send` returns `provider_message_id` like `/v1/send`.
 
 ### Draft approval workflow
@@ -1351,8 +1362,16 @@ Idempotency-Key: <caller-generated-key>
 accessible inbox or a non-admin key owns exactly one inbox. `to` must contain at
 least one recipient, `subject` must be non-empty, and at least one of `text` or
 `html` must be non-empty. `sender`,
-`from`, `cc`, `bcc` and `attachments` are optional. `sender` selects the From
+`from`, `cc`, `bcc`, `reply_to` and `attachments` are optional. `sender` selects the From
 identity; `from` selects an inbox and is not a From identity.
+
+`reply_to` (optional, a single address or an array of at most 5) sets the
+message's `Reply-To` header for this message only, so replies go there instead
+of to the From address. Reply-To is not an authenticated identity, so unlike
+`sender` it may be any valid address on any domain and needs no alias or DNS
+setup; it does not affect SPF, DKIM or DMARC alignment. An unparseable address
+is rejected with `400`. Brevo accepts only one Reply-To address, so a message
+with several fails permanently on a Brevo connector.
 
 Common failures use the JSON error envelope with a stable `code`:
 
@@ -1398,8 +1417,8 @@ Idempotency-Key: <caller-generated-key>
 ```
 
 The application creates appropriate `In-Reply-To` and `References` headers.
-`sender` is optional and works as above. The optional `to`, `cc` and `bcc`
-fields accept a single address or an array, as on send. Omit `to` to use the
+`sender` is optional and works as above. The optional `to`, `cc`, `bcc` and
+`reply_to` fields accept a single address or an array, as on send. Omit `to` to use the
 original sender for inbound messages or original To recipients for outbound
 messages; an unknown-direction message requires explicit recipients. An
 optional `subject` overrides the default `Re:` subject. `text`, `html` and
@@ -1428,8 +1447,8 @@ Works with both locally stored and standalone/connected messages, using the
 same forwarding logic as the web UI. The source message determines the sending
 inbox; there is no separate `inbox_id` or `from` selector.
 
-`to` is required. Optional `sender`, `cc`, `bcc`, `subject`, `text`, `html` and
-base64 `attachments` have the same names and types as send/reply. Recipient
+`to` is required. Optional `sender`, `cc`, `bcc`, `reply_to`, `subject`, `text`,
+`html` and base64 `attachments` have the same names and types as send/reply. Recipient
 fields accept either a single address or an array. If `subject` is omitted or
 empty, it defaults to `Fwd:` plus the original subject (without adding another
 prefix when already present).
@@ -2021,7 +2040,7 @@ Generated from `internal/apispec`; do not edit by hand.
 | GET | /v1/inboxes | List inboxes | read |
 | POST | /v1/inboxes | Create an inbox (Admin) | admin |
 | GET | /v1/inboxes/{id} | Get an inbox | read |
-| PATCH | /v1/inboxes/{id} | Update an inbox (display_name, enabled, allowed_senders, sender_restricted, approver_email, aliases, alias_names, default_sender, trash_retention_days, storage_quota_bytes, auto_mark_read_on_delivery, auto_trash_after_delivery_hours, delivery_trigger) | owner |
+| PATCH | /v1/inboxes/{id} | Update an inbox (display_name, enabled, allowed_senders, sender_restricted, approver_email, aliases, alias_names, default_sender, reply_to, trash_retention_days, storage_quota_bytes, auto_mark_read_on_delivery, auto_trash_after_delivery_hours, delivery_trigger) | owner |
 | DELETE | /v1/inboxes/{id} | Delete an inbox (Admin) | admin |
 | POST | /v1/inboxes/{id}/trash/empty | Empty an inbox's Trash (Assistant/Owner) | assistant |
 

@@ -94,6 +94,29 @@ CREATE INDEX idx_messages_unread ON messages(account_id,inbox_id) WHERE is_read=
 // UnreadCountIndexesHash pins the schema after the unread-count indexes.
 const UnreadCountIndexesHash = "29f98d9978af5a65a8cbdf46d1195d77d198124c09bb07202e621cfd9f5dbefc"
 
+// DraftReplyTo stores a draft's optional Reply-To list, so it survives saving,
+// is frozen into the approval fingerprint and is written on the approved send.
+// Queued messages need no column: their Reply-To travels in the stored raw
+// MIME, the artifact every delivery attempt replays. The column is additive and
+// defaults to an empty list, so existing drafts are unchanged. A replay that
+// re-applies this migration must drop the column first (ADD COLUMN has no IF NOT
+// EXISTS form), which the lineage-replay tests do alongside deleting the marker.
+const DraftReplyTo = `ALTER TABLE drafts ADD COLUMN reply_to_json TEXT NOT NULL DEFAULT '[]';`
+
+// DraftReplyToHash pins the schema after the draft Reply-To column.
+const DraftReplyToHash = "ee475219f9b337345b122ae2a9cacdefb0a296bd35a35995713357627af34df0"
+
+// InboxReplyTo stores an inbox's default Reply-To list (JSON array). It is
+// applied to a send, reply, forward or new draft that names no Reply-To of its
+// own, and is frozen into the message at that point, so changing it later never
+// alters mail already queued or drafted. The column is additive and defaults to
+// an empty list. A replay must drop the column first (ADD COLUMN has no IF NOT
+// EXISTS form), as the lineage-replay tests do alongside deleting the marker.
+const InboxReplyTo = `ALTER TABLE inboxes ADD COLUMN reply_to_json TEXT NOT NULL DEFAULT '[]';`
+
+// InboxReplyToHash pins the schema after the inbox Reply-To column.
+const InboxReplyToHash = "8b2b217c34d7520e05744a3d830563c17043d29340f72448f6a1c5ead71e7917"
+
 // Queryer is the read surface shared by a pinned connection and a transaction.
 type Queryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
@@ -113,6 +136,8 @@ func migrations() []migration {
 		{"003", SentPlacementBackfill, SentPlacementBackfillHash},
 		{"004", AuthoringLocalApprovalRename, AuthoringLocalApprovalRenameHash},
 		{"005", UnreadCountIndexes, UnreadCountIndexesHash},
+		{"006", DraftReplyTo, DraftReplyToHash},
+		{"007", InboxReplyTo, InboxReplyToHash},
 	}
 }
 

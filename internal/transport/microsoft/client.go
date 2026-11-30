@@ -649,6 +649,9 @@ type DraftEdit struct {
 	To      []string
 	CC      []string
 	BCC     []string
+	// ReplyTo is the draft's Reply-To list, already normalized to bare
+	// addresses (mailparse.CleanReplyTo); empty clears it.
+	ReplyTo []string
 	// IfMatch, when set, makes the write conditional on the item's entity tag, so
 	// Graph itself refuses it if the draft changed after the tag was read.
 	IfMatch string
@@ -685,6 +688,10 @@ func (c *Client) UpdateDraft(ctx context.Context, token, mailbox, id string, e D
 	if err != nil {
 		return Message{}, err
 	}
+	replyTo := make([]map[string]any, 0, len(e.ReplyTo))
+	for _, a := range e.ReplyTo {
+		replyTo = append(replyTo, map[string]any{"emailAddress": map[string]string{"address": a}})
+	}
 	body := map[string]string{"contentType": "text", "content": e.Text}
 	if strings.TrimSpace(e.HTML) != "" {
 		body = map[string]string{"contentType": "html", "content": e.HTML}
@@ -692,6 +699,7 @@ func (c *Client) UpdateDraft(ctx context.Context, token, mailbox, id string, e D
 	patch := map[string]any{
 		"subject": e.Subject, "body": body,
 		"toRecipients": to, "ccRecipients": cc, "bccRecipients": bcc,
+		"replyTo": replyTo,
 	}
 	var hdr map[string]string
 	if strings.TrimSpace(e.IfMatch) != "" {

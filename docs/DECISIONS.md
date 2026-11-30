@@ -6801,3 +6801,48 @@ migration, no new dependency.
 `internal/httpapp/placed_draft_ui.go` (editor, save, delete),
 `internal/httpapp/{inbox_ui,inbox_live,ui}.go` (one list, per-row delete and bulk)
 and the tests. One template row shape replaces two.
+
+## D165 — Per-message Reply-To travels in the stored MIME (2026-11-30)
+
+**Date:** 2026-11-30. **Approved by:** Ben.
+
+**Decision:** Send, reply, forward and drafts accept an optional `reply_to`
+list (at most 5 addresses), and the compose form has a Reply-To field. An
+inbox may also carry a default list (amended 2026-11-30, below); there is no
+per-alias default.
+
+- **Not an identity.** Reply-To is unauthenticated: it does not take part in
+  SPF, DKIM or DMARC alignment, so unlike send-as (D032, D037) it needs no alias,
+  connector or DNS and accepts any parseable address. Validation is strict
+  (`mailparse.CleanReplyTo`): every entry must parse, CR/LF is refused, and the
+  list is lowercased and de-duplicated.
+- **Stored MIME is the source of truth for queued mail.** The header is written
+  when the message is built, so raw-MIME connectors (SMTP, Direct MX, Gmail,
+  Microsoft) carry it unchanged on every retry. Structured connectors (Brevo,
+  Mailgun, Resend) read it back from the stored file's header block at delivery.
+  `messages` gains no column.
+- **Drafts persist it** in `drafts.reply_to_json` (migration 006). It is shown
+  on the review page and approval email and is part of the approval
+  fingerprint, serialized only when non-empty so drafts pending approval across
+  the upgrade keep their fingerprint.
+- **Signed.** `Reply-To` joins the DKIM signed-header list, which also stops a
+  relay from adding one to a message that had none.
+- **Brevo** accepts a single reply-to contact; a message with several fails
+  permanently on Brevo rather than silently dropping addresses.
+
+**Amendment — per-inbox default (2026-11-30, approved by Ben).** The Identity tab
+of inbox settings and `PATCH /v1/inboxes/{id}` (`reply_to`) set a persistent
+default Reply-To (`inboxes.reply_to_json`, migration 007), validated like a
+per-message list.
+
+- It applies when a send, reply, forward or draft names no Reply-To. Empty means
+  "use the default": there is no per-message opt-out; clear the setting instead.
+  A non-empty per-message list replaces the default, it is not merged.
+- Drafts copy the default in when created or saved with no Reply-To, so the
+  review page, approval email and fingerprint show what will be sent, and a later
+  change to the default never alters a draft awaiting approval. `Service.Send`
+  applies it for direct sends.
+- Per inbox only; per-alias defaults remain deferred.
+
+**Deferred:** defaulting a reply's To from the source message's Reply-To, and
+per-alias default Reply-To.

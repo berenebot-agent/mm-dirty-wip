@@ -24,6 +24,7 @@
   "devDependencies": {
     "@types/node": "^26.6.6",
     "@types/ws": "^8.18.1",
+    "ajv": "8.20.0",
     "openclaw": "2026.11.6",
     "typescript": "^7.0.2"
   },
@@ -47,6 +48,9 @@
       "./dist/index.js"
     ],
     "setupEntry": "./dist/setup-entry.js",
+    "setupFeatures": {
+      "configPromotion": true
+    },
     "compat": {
       "pluginApi": ">=2026.9.7",
       "minGatewayVersion": "2026.9.7"

@@ -8,6 +8,23 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Added
 
+- **Default Reply-To per inbox.** The Identity tab of inbox settings and
+  `PATCH /v1/inboxes/{id}` (`reply_to`) set a Reply-To that persists: any send,
+  reply, forward or new draft that names none of its own gets it, and the compose
+  form shows it. A message's own Reply-To replaces it. Drafts take the default
+  when saved, so what an approver sees is what is sent. Migration 007 adds the
+  inbox column.
+
+- **Per-message Reply-To.** Send, reply, forward and drafts accept an optional
+  `reply_to` (one address or a list of up to 5), and the compose form has a
+  Reply-To field. Replies then go to that address instead of the From address.
+  Reply-To is not an authenticated identity, so it needs no alias or DNS setup
+  and does not affect deliverability. It is written into the stored MIME, so
+  every retry and every connector carries it, and it is covered by the DKIM
+  signature on Direct MX sends. On drafts it appears on the approval review and
+  approval email and is part of the approval fingerprint; drafts already
+  pending approval keep their fingerprint. Migration 006 adds the draft column.
+
 - **A mailbox that keeps failing is no longer retried at full cadence.** After a
   failed automatic detection pass the next attempt waits for the inbox's own
   quick-poll interval, doubling per consecutive failure up to ten minutes, with a
@@ -34,6 +51,18 @@ All notable changes to Mammoth Mail are documented here. This project follows
   Only the path is recorded, never the query string.
 
 ### Fixed
+
+- **Mobile inbox layout.** The dashboard shows one compact row per inbox and
+  moves connector creation and inbox deletion into inbox settings. The mailbox
+  view puts Compose and a collapsible folder picker above the messages.
+
+- **Adding a second OpenClaw connector preserves the first.** Existing default
+  connector credentials now move with the default account during promotion.
+
+- **OpenClaw named accounts now validate.** The plugin manifest accepts the
+  account-scoped config written by `openclaw channels add --account`, while
+  requiring credentials for each named account and for any configured default
+  account.
 
 - **Dependency security bumps.** The OpenClaw plugin's runtime tree now resolves
   `minimatch` 11.x (clearing the minimatch DoS advisory) and `undici` 8.x (clearing
