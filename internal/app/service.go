@@ -1855,22 +1855,28 @@ func (s *Service) sendWithLimit(ctx context.Context, accountID string, in SendIn
 	if err != nil {
 		return SendResult{}, err
 	}
-	// Resolve the effective Reply-To before the request is fingerprinted, so the
-	// idempotency hash binds exactly the list written into the stored MIME (an
-	// inherited inbox default included) and a replay can rebuild it from there.
 	// No Reply-To of its own takes the inbox default unless the input is frozen.
 	replyTo, err := mailparse.CleanReplyTo(in.ReplyTo)
 	if err != nil {
 		return SendResult{}, err
 	}
+	// A direct send fingerprints the caller's own (cleaned) request, so an
+	// identical retry replays even if the inbox default changed in between. A
+	// draft send fingerprints the effective list instead: the draft is consumed,
+	// so its replay (replayDraftSend) can only rebuild it from the stored MIME.
+	hashIn := in
+	hashIn.ReplyTo = replyTo
 	if len(replyTo) == 0 && !in.ReplyToFrozen {
 		replyTo = append([]string(nil), inbox.ReplyTo...)
+	}
+	if in.DraftID != "" {
+		hashIn.ReplyTo = replyTo
 	}
 	in.ReplyTo = replyTo
 	if idem != "" {
 		// Atomically claim the idempotency key before doing any work so two
 		// concurrent requests with the same key cannot both enqueue.
-		claimed, mid, rerr := s.Store.IdempotencyReserve(ctx, accountID, idem, in.InboxID, idemRequestHash(in))
+		claimed, mid, rerr := s.Store.IdempotencyReserve(ctx, accountID, idem, in.InboxID, idemRequestHash(hashIn))
 		if rerr != nil {
 			return SendResult{}, rerr
 		}

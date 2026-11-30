@@ -433,26 +433,15 @@ func TestCleanReplyToKeepsBlanksTrimmable(t *testing.T) {
 	}
 }
 
-// TestReplyToQuotedLocalPartRoundTrip proves a valid quoted local part survives
-// normalization and is written as a parseable header, not a bare
-// 'john doe@example.com'.
-func TestReplyToQuotedLocalPartRoundTrip(t *testing.T) {
-	clean, err := mailparse.CleanReplyTo([]string{`"john doe"@example.com`})
-	if err != nil {
-		t.Fatal(err)
+// TestCleanReplyToRejectsQuotedLocalPart: a local part that needs quoting is
+// refused at input, since the bare addr-spec is passed on unquoted downstream.
+func TestCleanReplyToRejectsQuotedLocalPart(t *testing.T) {
+	for _, v := range []string{`"john doe"@example.com`, `Desk <"a,b"@example.com>`} {
+		if _, err := mailparse.CleanReplyTo([]string{v}); err == nil {
+			t.Errorf("accepted %q", v)
+		}
 	}
-	raw, err := mailparse.BuildMessage(mailparse.Address{Address: "hermes@example.com"}, []string{"friend@example.net"}, nil, nil, clean, "Subject", "body", "", "<q@example.com>", "", nil, time.Now(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(raw), "\r\nReply-To: \"john doe\"@example.com\r\n") {
-		t.Fatalf("Reply-To header not quoted:\n%s", raw)
-	}
-	parsed, err := mailparse.ParseBytes(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(parsed.ReplyTo) != 1 || parsed.ReplyTo[0] != clean[0] {
-		t.Fatalf("parsed Reply-To %v, want %v", parsed.ReplyTo, clean)
+	if _, err := mailparse.CleanReplyTo([]string{`"plain"@example.com`, "first.last+tag@example.com"}); err != nil {
+		t.Fatalf("rejected a dot-atom address: %v", err)
 	}
 }

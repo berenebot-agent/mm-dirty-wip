@@ -476,6 +476,10 @@ const MaxReplyTo = 5
 // because a malformed value would be written verbatim into a header recipients
 // act on. Reply-To is not an authenticated identity, so no sender-ownership
 // check applies. The result is lowercased, de-duplicated and never nil.
+//
+// Addresses whose local part needs quoting ('"john doe"@example.com') are
+// rejected: the bare addr-spec is passed on as-is (MIME header, provider APIs,
+// re-validation of stored drafts), and unquoted it would no longer parse.
 func CleanReplyTo(in []string) ([]string, error) {
 	out := []string{}
 	seen := map[string]bool{}
@@ -494,6 +498,9 @@ func CleanReplyTo(in []string) ([]string, error) {
 			return nil, fmt.Errorf("invalid reply-to address %q", v)
 		}
 		addr := strings.ToLower(a.Address)
+		if (&mail.Address{Address: addr}).String() != "<"+addr+">" {
+			return nil, fmt.Errorf("reply-to address %q needs a quoted local part, which is not supported", v)
+		}
 		if !seen[addr] {
 			seen[addr] = true
 			out = append(out, addr)
@@ -576,14 +583,7 @@ func buildMessage(from Address, to, cc, bcc, replyTo []string, subject, text, ht
 		fmt.Fprintf(w, "Bcc: %s\r\n", strings.Join(bcc, ", "))
 	}
 	if len(replyTo) > 0 {
-		// Each address is serialized by net/mail (as a bare addr-spec), so a
-		// quoted local part ('"john doe"@example.com') keeps its quotes.
-		list := make([]string, 0, len(replyTo))
-		for _, a := range replyTo {
-			s := (&mail.Address{Address: a}).String()
-			list = append(list, strings.TrimSuffix(strings.TrimPrefix(s, "<"), ">"))
-		}
-		fmt.Fprintf(w, "Reply-To: %s\r\n", strings.Join(list, ", "))
+		fmt.Fprintf(w, "Reply-To: %s\r\n", strings.Join(replyTo, ", "))
 	}
 	fmt.Fprintf(w, "Subject: %s\r\n", mime.QEncoding.Encode("utf-8", subject))
 	fmt.Fprintf(w, "Date: %s\r\n", date.Format(time.RFC1123Z))

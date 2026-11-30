@@ -159,3 +159,28 @@ func TestApprovalReplayRebuildsReplyTo(t *testing.T) {
 		}
 	}
 }
+
+// TestDirectSendReplaySurvivesDefaultChange: the idempotency fingerprint of a
+// direct send binds the caller's request, not the inherited inbox default, so
+// an identical retry after the default changes replays instead of conflicting.
+func TestDirectSendReplaySurvivesDefaultChange(t *testing.T) {
+	t.Parallel()
+	svc, u, _, box := testService(t)
+	ctx := context.Background()
+	p := model.Principal{AccountID: u.AccountID, Admin: true, MailboxRoles: map[string]string{}}
+	if err := svc.Store.SetInboxReplyTo(ctx, u.AccountID, box.ID, []string{"first@elsewhere.org"}); err != nil {
+		t.Fatal(err)
+	}
+	in := app.SendInput{InboxID: box.ID, To: []string{"friend@example.net"}, Subject: "Hi", Text: "hello"}
+	first, err := svc.Send(ctx, p, in, "direct-default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Store.SetInboxReplyTo(ctx, u.AccountID, box.ID, []string{"second@elsewhere.org"}); err != nil {
+		t.Fatal(err)
+	}
+	again, err := svc.Send(ctx, p, in, "direct-default")
+	if err != nil || again.Message.ID != first.Message.ID {
+		t.Fatalf("retry = %q, %v; want replay of %q", again.Message.ID, err, first.Message.ID)
+	}
+}
