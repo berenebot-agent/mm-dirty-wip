@@ -481,7 +481,7 @@ dialog.inbox-settings .email-field,dialog.inbox-settings .inbox-schedule-grid,di
 .domains-table th:last-child,.domains-table td:last-child{width:18%}
 .domains-table .cell-edit{min-width:0;width:100%;max-width:100%;height:26px;min-height:26px;display:inline-flex;align-items:center;justify-content:center;padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.2}
 .domains-table .domain-catchall-add{width:auto;max-width:100%;height:26px;min-height:26px;padding:0 7px}
-.domains-table .domain-catchall-link{display:inline-flex;align-items:center;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.domains-table .domain-catchall-link{display:block;text-align:left;justify-content:flex-start;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .domains-table .domain-provider-edit{height:26px;min-height:26px;font-size:12px;line-height:1.2;padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .domains-table .domain-actions{display:flex;width:max-content;max-width:100%;box-sizing:border-box;align-items:center;justify-content:flex-start;gap:4px;flex-wrap:nowrap}
 .domains-table .domain-actions .icon-btn{flex:0 0 26px;width:26px;height:26px;padding:0}
