@@ -1057,8 +1057,6 @@ td.actions>form{display:inline-block}
 .telemetry-banner-text{flex:1 1 420px;min-width:0}
 .telemetry-banner-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .telemetry-banner-actions form{margin:0}
-.telemetry-banner-decline{margin:0;align-self:center;flex:0 0 auto}
-.telemetry-banner-decline .linklike{max-width:14em;text-align:left}
 .telemetry-actions form{margin:0}
 .telemetry-panel h4{margin:18px 0 6px}
 .telemetry-preview{max-height:320px;overflow:auto;white-space:pre}
