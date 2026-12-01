@@ -47,7 +47,7 @@ func TestTelemetryBannerAndSettings(t *testing.T) {
 	cookie, csrf := uiSession(t, svc, root.ID)
 
 	body := uiGet(t, h, cookie, "/").Body.String()
-	if !strings.Contains(body, `id="telemetry-banner"`) || !strings.Contains(body, "Keep disabled") || !strings.Contains(body, "Count my install") || !strings.Contains(body, "Share usage metadata") || !strings.Contains(body, "View collected data") {
+	if !strings.Contains(body, `id="telemetry-banner"`) || !strings.Contains(body, "Keep Data Sharing Disabled") || !strings.Contains(body, "Count my install") || !strings.Contains(body, "Share usage metadata") || !strings.Contains(body, "View collected data") {
 		t.Fatal("system administrator does not see the consent banner")
 	}
 	rr := uiGet(t, h, cookie, "/admin/telemetry")
