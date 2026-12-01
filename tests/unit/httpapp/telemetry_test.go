@@ -47,8 +47,26 @@ func TestTelemetryBannerAndSettings(t *testing.T) {
 	cookie, csrf := uiSession(t, svc, root.ID)
 
 	body := uiGet(t, h, cookie, "/").Body.String()
-	if !strings.Contains(body, `id="telemetry-banner"`) || !strings.Contains(body, "Keep Data Sharing Disabled") || !strings.Contains(body, "Count my install") || !strings.Contains(body, "Share usage metadata") || !strings.Contains(body, "View collected data") {
+	at := strings.Index(body, `<section class="banner telemetry-banner" id="telemetry-banner"`)
+	if at < 0 {
 		t.Fatal("system administrator does not see the consent banner")
+	}
+	banner := body[at:]
+	if end := strings.Index(banner, "</section>"); end >= 0 {
+		banner = banner[:end]
+	}
+	if !strings.Contains(banner, "Don't Share Data") || !strings.Contains(body, "Count my install") || !strings.Contains(body, "Share usage metadata") {
+		t.Fatal("system administrator does not see the consent banner")
+	}
+	// The banner carries exactly the two sharing buttons: the decline action is
+	// a text link and neither a settings link nor a dismiss button remains.
+	if n, link := strings.Count(banner, "<button"), strings.Count(banner, `class="linklike"`); n-link != 2 || link != 1 {
+		t.Errorf("banner has %d buttons (%d text links), want 2 buttons and 1 text link", n, link)
+	}
+	for _, unwanted := range []string{"View collected data", "data-dismiss-telemetry", `href="/admin/telemetry"`} {
+		if strings.Contains(banner, unwanted) {
+			t.Errorf("banner still contains %q", unwanted)
+		}
 	}
 	rr := uiGet(t, h, cookie, "/admin/telemetry")
 	if rr.Code != 200 {

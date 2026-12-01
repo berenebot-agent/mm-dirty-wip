@@ -7784,21 +7784,6 @@ function generateBearerSecret() {
     });
   }
 
-  /* The telemetry consent banner: dismissing it records nothing and leaves
-     telemetry disabled; it stays hidden for this browser session only. */
-  var telemetryBanner = document.getElementById('telemetry-banner');
-  if (telemetryBanner) {
-    var tbKey = 'mm-telemetry-banner-dismissed';
-    try { if (window.sessionStorage.getItem(tbKey) === '1') { telemetryBanner.hidden = true; } } catch (err) { /* storage unavailable */ }
-    var tbDismiss = telemetryBanner.querySelector('[data-dismiss-telemetry]');
-    if (tbDismiss) {
-      tbDismiss.addEventListener('click', function () {
-        telemetryBanner.hidden = true;
-        try { window.sessionStorage.setItem(tbKey, '1'); } catch (err) { /* storage unavailable */ }
-      });
-    }
-  }
-
   /* The Settings modal is rendered on /account and /admin and auto-opens so
      those routes read as one dialog. Its tab rail links to real URLs, so a tab
      click is an ordinary navigation; the only client behaviour is opening on
