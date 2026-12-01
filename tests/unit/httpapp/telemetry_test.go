@@ -89,7 +89,7 @@ func TestTelemetryBannerAndSettings(t *testing.T) {
 	}
 
 	rr = domainPost(t, h, cookie, "/ui/admin/telemetry", url.Values{"_csrf": {csrf}, "consent": {"disable"}, "return": {"/"}})
-	if rr.Code != http.StatusSeeOther || !strings.HasPrefix(rr.Header().Get("Location"), "/?") {
+	if rr.Code != http.StatusSeeOther || rr.Header().Get("Location") != "/" {
 		t.Fatalf("decline = %d %s", rr.Code, rr.Header().Get("Location"))
 	}
 	if strings.Contains(uiGet(t, h, cookie, "/").Body.String(), `id="telemetry-banner"`) {
@@ -100,7 +100,7 @@ func TestTelemetryBannerAndSettings(t *testing.T) {
 	}
 	// An off-site return target is ignored.
 	rr = domainPost(t, h, cookie, "/ui/admin/telemetry", url.Values{"_csrf": {csrf}, "consent": {"disable"}, "return": {"//evil.example/"}})
-	if loc := rr.Header().Get("Location"); !strings.HasPrefix(loc, "/?") {
+	if loc := rr.Header().Get("Location"); loc != "/" {
 		t.Fatalf("open redirect: %s", loc)
 	}
 }
