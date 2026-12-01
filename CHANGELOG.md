@@ -20,6 +20,7 @@ All notable changes to Mammoth Mail are documented here. This project follows
   See docs/TELEMETRY.md. The feedback form includes basic technical
   information by default; users can untick the box to exclude it.
 - Shortened the telemetry report disclosure for easier reading.
+- Removed the confirmation toast when telemetry is disabled.
 - **Two telemetry consent modes.** The banner and the Privacy & Telemetry tab
   now offer **Count my install** (a random install ID, app version and basic
   platform details; no metrics or error counts) or **Share usage metadata** (the
