@@ -10,7 +10,8 @@ import (
 
 // TestFeedbackButtonOnSignedInShell asserts the global header exposes the
 // feedback entry point and its mailto and repository targets once a user is
-// signed in.
+// signed in. Those targets are links inside the dialog text rather than a row
+// of buttons, so the dialog does not carry a second set of actions.
 func TestFeedbackButtonOnSignedInShell(t *testing.T) {
 	t.Parallel()
 	_, h, u, _, _ := httpFixture(t)
@@ -49,8 +50,12 @@ func TestFeedbackButtonOnSignedInShell(t *testing.T) {
 	if !strings.Contains(body, `mailto:mammothmail@hgolabs.com`) {
 		t.Fatalf("signed-in shell has no feedback mailto link")
 	}
-	if !strings.Contains(body, `id="feedback-github"`) || !strings.Contains(body, `https://github.com/dellarb/mammothmail`) {
+	if !strings.Contains(body, `https://github.com/dellarb/mammothmail`) {
 		t.Fatalf("signed-in shell has no feedback repository link")
+	}
+	// The dialog header holds one nav action (Back); the link buttons are gone.
+	if strings.Contains(body, `id="feedback-mail"`) || strings.Contains(body, `id="feedback-github"`) {
+		t.Fatalf("feedback dialog still renders link buttons")
 	}
 }
 

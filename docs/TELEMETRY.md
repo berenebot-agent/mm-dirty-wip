@@ -177,8 +177,9 @@ Deleting it does not remove data already held by the collector.
 
 ## Feedback
 
-The **Feedback** button in the header keeps the email and GitHub options and
-adds a **Submit feedback** form, available to any signed-in user:
+The **Feedback** button in the header opens a dialog that points at the project
+mailbox and repository as links in its text, with a **Submit feedback** form
+below, available to any signed-in user:
 
 - Category: General feedback, Feature request or Bug report
 - Optional subject (up to 200 characters)
@@ -196,9 +197,11 @@ first submission can take a little longer while that proof is computed.
 Feedback is a separate explicit action. It works whether telemetry is enabled
 or disabled, **does not enable telemetry**, and attaches no usage statistics,
 logs, files or configuration. It requires a signed-in session and CSRF token
-and is limited to 5 submissions per user per hour. If delivery cannot be
-confirmed (for example the connection drops), the form keeps your message and
-warns that it may already have been received before you send it again.
+and is limited to 5 submissions per user per hour. A successful send replaces
+the form with a short thanks screen, so a finished submission never leaves the
+compose form open. If delivery cannot be confirmed (for example the connection
+drops), the form keeps your message and warns that it may already have been
+received before you send it again.
 
 ## Retention
 

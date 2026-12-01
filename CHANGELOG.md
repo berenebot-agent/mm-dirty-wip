@@ -400,6 +400,15 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Changed
 
+- **The Feedback dialog sends once and then confirms.** The dialog's
+  **Open email** and **Open GitHub** button row is gone; both targets are the
+  links already in the dialog's opening sentence. Submitting the form
+  successfully now replaces it with a short thanks screen with a **Close**
+  button, instead of leaving the compose form open and ready to send again. A
+  failed send still keeps the form and the typed message. The paragraph
+  describing what travels with a submission was removed, since the Privacy &
+  Telemetry tab documents it.
+
 - **Every segmented control on the client-access form is the same height.** The
   domain header rows, the `Domain send` toggle and the `Set all:` header draw
   their ladder as `<button>`s, while the inbox rows draw the same pill from radio

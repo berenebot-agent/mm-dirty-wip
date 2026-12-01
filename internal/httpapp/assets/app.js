@@ -7722,6 +7722,33 @@ function generateBearerSecret() {
       fbStatus.textContent = text;
       fbStatus.className = 'small' + (kind ? ' feedback-' + kind : '');
     };
+    /* A send that succeeded replaces the form with a short confirmation, so a
+       finished submission never leaves the dialog looking ready to compose. */
+    var fbThank = function () {
+      var thanks = document.createElement('div');
+      thanks.className = 'feedback-thanks';
+      thanks.setAttribute('role', 'status');
+      var head = document.createElement('h3');
+      head.textContent = 'Thanks — your feedback was sent.';
+      var body = document.createElement('p');
+      body.className = 'muted';
+      body.textContent = 'We read every report. Close this window to keep using Mammoth Mail.';
+      var done = document.createElement('div');
+      done.className = 'dialog-actions';
+      var close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'secondary';
+      close.textContent = 'Close';
+      close.addEventListener('click', function () {
+        if (feedbackDialog && typeof feedbackDialog.close === 'function') { feedbackDialog.close(); }
+      });
+      done.appendChild(close);
+      thanks.appendChild(head);
+      thanks.appendChild(body);
+      thanks.appendChild(done);
+      if (feedbackForm.parentNode) { feedbackForm.parentNode.replaceChild(thanks, feedbackForm); }
+      if (close.focus) { close.focus(); }
+    };
     feedbackForm.addEventListener('submit', function (e) {
       e.preventDefault();
       if (fbBusy) { return; }
@@ -7744,7 +7771,7 @@ function generateBearerSecret() {
         if (r.ok && r.body && r.body.ok) {
           feedbackForm.reset();
           fbCountUpdate();
-          fbSay('Thank you — your feedback was sent.', 'ok');
+          fbThank();
           return;
         }
         fbSay((r.body && r.body.error) || 'Your feedback could not be sent. Your message is kept so you can try again.', 'error');

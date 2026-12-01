@@ -309,6 +309,9 @@ run_tier() {
             if [ "$rc" -eq 0 ]; then
                 node tests/release-config-check.cjs >>"$RUN_DIR/js/out.log" 2>&1 || rc=$?
             fi
+            if [ "$rc" -eq 0 ]; then
+                node tests/feedback-check.cjs >>"$RUN_DIR/js/out.log" 2>&1 || rc=$?
+            fi
             ;;
         smoke)
             # Slow gated tests: the process-level receiver binary smoke.
