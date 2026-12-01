@@ -73,7 +73,7 @@ func TestTelemetryBannerAndSettings(t *testing.T) {
 		t.Fatalf("GET /admin/telemetry = %d", rr.Code)
 	}
 	page := rr.Body.String()
-	for _, want := range []string{"Privacy &amp; Telemetry", "no decision yet", "inboxes_configured", "&#34;consent_level&#34;: 1", "pseudonymous", "Every 24 hours", srv.URL} {
+	for _, want := range []string{"Privacy &amp; Telemetry", "no decision yet", "inboxes_configured", "&#34;consent_level&#34;: 2", "pseudonymous", "Every 24 hours", srv.URL} {
 		if !strings.Contains(page, want) {
 			t.Errorf("settings page missing %q", want)
 		}

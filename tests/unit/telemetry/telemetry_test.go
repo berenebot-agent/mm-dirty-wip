@@ -602,3 +602,37 @@ func TestLegacyConsentIsMetadataAndLevelsSwitch(t *testing.T) {
 		t.Fatal("unknown level accepted")
 	}
 }
+
+// Old numbered choices retain their meaning when rewritten in the new format.
+func TestStoredConsentLevelMigration(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		old  int
+		want int
+	}{
+		{"metadata", 1, telemetry.LevelMetadata},
+		{"count", 2, telemetry.LevelCount},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			c := newCollector(t)
+			f := newFixture(t, c)
+			raw := fmt.Sprintf(`{"state":"enabled","level":%d,"policy_version":%d}`, tc.old, telemetry.PolicyVersion)
+			if err := os.WriteFile(filepath.Join(f.dir, "telemetry-consent.json"), []byte(raw), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			m := f.manager(t)
+			if st := m.Status(); st.Level != tc.want {
+				t.Fatalf("migrated status = %+v, want level %d", st, tc.want)
+			}
+			m.Stop()
+			if st := f.manager(t).Status(); st.Level != tc.want {
+				t.Fatalf("status after restart = %+v, want level %d", st, tc.want)
+			}
+		})
+	}
+	if telemetry.LevelCount != 1 || telemetry.LevelMetadata != 2 {
+		t.Fatal("unexpected consent level numbers")
+	}
+}
