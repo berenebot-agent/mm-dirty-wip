@@ -1053,6 +1053,7 @@ td.actions>form{display:inline-block}
 .telemetry-banner[hidden]{display:none}
 .telemetry-banner h2{margin:0 0 4px;font-size:var(--mm-text-lg)}
 .telemetry-banner p{margin:0 0 4px}
+.telemetry-banner .telemetry-choices{margin:0 0 4px;padding-left:20px}
 .telemetry-banner-text{flex:1 1 420px;min-width:0}
 .telemetry-banner-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .telemetry-banner-actions form{margin:0}

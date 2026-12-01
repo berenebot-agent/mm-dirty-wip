@@ -19,14 +19,15 @@ installation is in one of three states:
 | State | Behaviour |
 | --- | --- |
 | Undecided (new install, or an upgrade from a version without telemetry) | Nothing is sent. A banner offers the choice to the system administrator. |
-| Enabled | Reports are sent as described below. |
+| Enabled: usage metadata (level 1) | Reports are sent as described below. |
+| Enabled: install count only (level 2) | Only the common fields and the envelope are sent: no `metrics` and no `errors`. |
 | Disabled | Nothing is sent automatically. The banner does not return. |
 
 - Only the **system administrator** (the installation-level role) sees the
   banner and the **Settings → Privacy & Telemetry** tab, and only they can change
   the choice. Account admins, mailbox users and API keys cannot.
-- The banner offers **Enable telemetry** and **Keep disabled** as equal
-  choices, and a **View collected data** link. Closing it without choosing
+- The banner offers three equal buttons, with no wizard: **Count my install**,
+  **Share usage metadata** and **Keep disabled**, and a **View collected data** link. Closing it without choosing
   leaves telemetry off and hides it for that browser session.
 - The decision is stored in `<DATA_DIR>/telemetry-consent.json`, so it survives
   restarts, browser changes and ordinary upgrades.
@@ -87,7 +88,7 @@ identity.
 
 | Field | Meaning |
 | --- | --- |
-| `consent_level`, `consent_version` | `1` and the consent policy version (currently `1`) |
+| `consent_level`, `consent_version` | `1` (usage metadata) or `2` (install count only), and the consent policy version (currently `1`) |
 | `session_id` | Random identifier for this server process. It changes on every restart. |
 | `environment` | Always `self-hosted` (set by the SDK) |
 | `deployment` | Deployment method, when known: the Docker image sets `docker` |

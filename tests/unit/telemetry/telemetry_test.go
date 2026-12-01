@@ -3,6 +3,7 @@ package telemetry_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -528,5 +529,76 @@ func TestSanitizeVersion(t *testing.T) {
 		if got := telemetry.SanitizeVersion(in); got != want {
 			t.Errorf("SanitizeVersion(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// Count-only consent reports the install identity and version but no metrics
+// or error counters, and survives a restart as count-only.
+func TestCountOnlyLevelSendsNoMetrics(t *testing.T) {
+	c := newCollector(t)
+	f := newFixture(t, c)
+	f.ctr.MessageSent()
+	f.ctr.MessageFailed()
+	m := f.manager(t)
+	if err := m.SetLevel(telemetry.LevelCount); err != nil {
+		t.Fatal(err)
+	}
+	if st := m.Status(); st.State != telemetry.Enabled || st.Level != telemetry.LevelCount || !st.Reporting() {
+		t.Fatalf("status = %+v", st)
+	}
+	first := c.waitFor(t, protocol.TelemetryPath, 1)[0]
+	if first.PublicKey == "" || first.Envelope.Version != "1.0.0" {
+		t.Fatalf("envelope = %+v", first.Envelope)
+	}
+	var level int
+	_ = json.Unmarshal(first.Data["consent_level"], &level)
+	if level != telemetry.LevelCount {
+		t.Fatalf("consent_level = %d", level)
+	}
+	if len(first.Data["metrics"]) > 0 && string(first.Data["metrics"]) != "null" && string(first.Data["metrics"]) != "{}" {
+		t.Fatalf("metrics sent at count level: %s", first.Data["metrics"])
+	}
+	if len(first.Data["errors"]) > 0 && string(first.Data["errors"]) != "null" && string(first.Data["errors"]) != "{}" {
+		t.Fatalf("errors sent at count level: %s", first.Data["errors"])
+	}
+	if p, ok := m.Preview(); !ok || len(p.Metrics) != 0 || len(p.Errors) != 0 || p.ConsentLevel != telemetry.LevelCount {
+		t.Fatalf("preview = %+v", p)
+	}
+	m.Stop()
+	if st := f.manager(t).Status(); st.Level != telemetry.LevelCount {
+		t.Fatalf("level lost across restart: %+v", st)
+	}
+}
+
+// A consent file written before levels existed means full metadata, and the
+// level can be switched both ways.
+func TestLegacyConsentIsMetadataAndLevelsSwitch(t *testing.T) {
+	c := newCollector(t)
+	f := newFixture(t, c)
+	raw := fmt.Sprintf(`{"state":"enabled","policy_version":%d,"decided_at":"2026-01-01T00:00:00Z"}`, telemetry.PolicyVersion)
+	if err := os.WriteFile(filepath.Join(f.dir, "telemetry-consent.json"), []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := f.manager(t)
+	if st := m.Status(); st.Level != telemetry.LevelMetadata || m.ShowBanner() {
+		t.Fatalf("legacy status = %+v", st)
+	}
+	if err := m.SetLevel(telemetry.LevelCount); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetLevel(telemetry.LevelMetadata); err != nil {
+		t.Fatal(err)
+	}
+	if st := m.Status(); st.Level != telemetry.LevelMetadata {
+		t.Fatalf("status = %+v", st)
+	}
+	if err := m.SetLevel(0); err != nil {
+		t.Fatal(err)
+	}
+	if st := m.Status(); st.State != telemetry.Disabled || st.Level != 0 {
+		t.Fatalf("status = %+v", st)
+	}
+	if err := m.SetLevel(7); err == nil {
+		t.Fatal("unknown level accepted")
 	}
 }

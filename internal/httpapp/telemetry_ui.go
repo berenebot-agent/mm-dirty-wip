@@ -43,9 +43,9 @@ const telemetrySettingsBody = settingsShellOpen + `{{if .Notice}}<div class="ok 
 <h3 class="section-head">Privacy &amp; Telemetry</h3>
 {{with .Telemetry}}
 {{if .Unavailable}}<p class="banner warn">Telemetry is unavailable on this installation{{with .Status.Unavailable}}: {{.}}{{end}}. Nothing is sent automatically. The rest of Mammoth Mail is unaffected.</p>{{end}}
-<p>Mammoth Mail is free and open source. You can help improve it by voluntarily sharing limited technical statistics about this installation, feature usage and reliability. Telemetry is optional and off until an administrator turns it on. Automatic reports never include message content, email addresses, mailbox names, domains, credentials or personal account information.</p>
+<p>Mammoth Mail is free and open source. You can help improve it by voluntarily sharing limited technical statistics about this installation, feature usage and reliability. Telemetry is optional and off until an administrator turns it on, and you can share just an install count or add usage metadata. Automatic reports never include message content, email addresses, mailbox names, domains, credentials or personal account information.</p>
 <dl class="dialog-usage">
-<dt>Status</dt><dd>{{if .Status.Reporting}}<span class="pill ok">Enabled</span>{{else if eq .Status.State "enabled"}}<span class="pill amber">Enabled, not reporting</span>{{else if .Status.Unsaved}}<span class="pill amber">Disabled — not saved yet</span>{{else if eq .Status.State "disabled"}}<span class="pill">Disabled</span>{{else if .Status.Renewal}}<span class="pill amber">Disabled — renewed consent needed</span>{{else}}<span class="pill">Disabled — no decision yet</span>{{end}}</dd>
+<dt>Status</dt><dd>{{if .Status.Reporting}}<span class="pill ok">{{if eq .Status.Level 2}}Install count only{{else}}Usage metadata{{end}}</span>{{else if eq .Status.State "enabled"}}<span class="pill amber">Enabled, not reporting</span>{{else if .Status.Unsaved}}<span class="pill amber">Disabled — not saved yet</span>{{else if eq .Status.State "disabled"}}<span class="pill">Disabled</span>{{else if .Status.Renewal}}<span class="pill amber">Disabled — renewed consent needed</span>{{else}}<span class="pill">Disabled — no decision yet</span>{{end}}</dd>
 <dt>Destination</dt><dd><code>{{.Status.Collector}}</code> (QuollCall, operated by HGO Labs)</dd>
 <dt>Frequency</dt><dd>{{.Interval}}. The first report is sent when telemetry is enabled, and one more each time the application version changes.</dd>
 {{with .Status.Deployment}}<dt>Deployment</dt><dd>{{.}}</dd>{{end}}
@@ -56,7 +56,8 @@ const telemetrySettingsBody = settingsShellOpen + `{{if .Notice}}<div class="ok 
 {{if .Status.Renewal}}<p class="banner warn">The data collected has changed since telemetry was enabled, so reporting has stopped until you review the payload below and enable it again.</p>{{end}}
 {{if .Status.DoNotTrack}}<p class="banner warn"><b>DO_NOT_TRACK is set</b> in this server's environment. Automatic reporting is off regardless of the choice below. Remove the variable and restart to let this setting take effect. Explicit feedback still works.</p>{{end}}
 <div class="dialog-actions telemetry-actions">
-<form method="post" action="/ui/admin/telemetry"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="consent" value="enable"><input type="hidden" name="return" value="` + telemetryPath + `"><button type="submit"{{if and (eq .Status.State "enabled") (not .Status.Held)}} disabled{{end}}>Enable telemetry</button></form>
+<form method="post" action="/ui/admin/telemetry"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="consent" value="count"><input type="hidden" name="return" value="` + telemetryPath + `"><button type="submit"{{if and (eq .Status.Level 2) (not .Status.Held)}} disabled{{end}}>Count my install</button></form>
+<form method="post" action="/ui/admin/telemetry"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="consent" value="metadata"><input type="hidden" name="return" value="` + telemetryPath + `"><button type="submit"{{if and (eq .Status.Level 1) (not .Status.Held)}} disabled{{end}}>Share usage metadata</button></form>
 <form method="post" action="/ui/admin/telemetry"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="consent" value="disable"><input type="hidden" name="return" value="` + telemetryPath + `"><button type="submit" class="secondary"{{if and (eq .Status.State "disabled") (not .Status.Unsaved)}} disabled{{end}}>{{if eq .Status.State "enabled"}}Disable telemetry{{else}}Keep disabled{{end}}</button></form>
 </div>
 <h4>Sent with every report</h4>
@@ -76,7 +77,7 @@ const telemetrySettingsBody = settingsShellOpen + `{{if .Notice}}<div class="ok 
 // telemetryBannerHTML is the consent banner shown to the system administrator
 // until the installation records a decision. Both choices are equal buttons;
 // dismissing it changes nothing and leaves telemetry off.
-const telemetryBannerHTML = `{{with telemetryBanner}}<section class="banner telemetry-banner" id="telemetry-banner" aria-labelledby="telemetry-banner-title"><div class="telemetry-banner-text"><h2 id="telemetry-banner-title">Help improve Mammoth Mail</h2>{{if .Renewal}}<p>The telemetry Mammoth Mail collects has changed since you enabled it, so reporting has stopped until you review it and choose again.</p>{{end}}<p>This application is free and open source. You can help us improve it by voluntarily sharing limited technical statistics about your installation, feature usage and application reliability.</p><p>Telemetry is entirely optional. No message content, prompts, credentials or personal account information is included in automatic reports.</p></div><div class="telemetry-banner-actions"><form method="post" action="/ui/admin/telemetry"><input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="consent" value="enable"><input type="hidden" name="return" value="{{.Return}}"><button type="submit" class="secondary">Enable telemetry</button></form><form method="post" action="/ui/admin/telemetry"><input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="consent" value="disable"><input type="hidden" name="return" value="{{.Return}}"><button type="submit" class="secondary">Keep disabled</button></form><a class="btn secondary" href="` + telemetryPath + `">View collected data</a><button type="button" class="secondary icon-btn" data-dismiss-telemetry aria-label="Dismiss for now (telemetry stays disabled)" title="Dismiss for now (telemetry stays disabled)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button></div></section>{{end}}`
+const telemetryBannerHTML = `{{with telemetryBanner}}<section class="banner telemetry-banner" id="telemetry-banner" aria-labelledby="telemetry-banner-title"><div class="telemetry-banner-text"><h2 id="telemetry-banner-title">Help improve Mammoth Mail</h2>{{if .Renewal}}<p>The telemetry Mammoth Mail collects has changed since you enabled it, so reporting has stopped until you review it and choose again.</p>{{end}}<p>Mammoth Mail is free and open source, and telemetry is entirely optional. Pick what, if anything, to share:</p><ul class="telemetry-choices"><li><b>Count my install:</b> sends only a random install ID and basic technical details (app version, platform). No usage numbers.</li><li><b>Share usage metadata:</b> adds feature and error counts. No message content, addresses, domains or credentials.</li><li><b>Keep disabled:</b> nothing is sent.</li></ul></div><div class="telemetry-banner-actions"><form method="post" action="/ui/admin/telemetry"><input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="consent" value="count"><input type="hidden" name="return" value="{{.Return}}"><button type="submit" class="secondary">Count my install</button></form><form method="post" action="/ui/admin/telemetry"><input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="consent" value="metadata"><input type="hidden" name="return" value="{{.Return}}"><button type="submit" class="secondary">Share usage metadata</button></form><form method="post" action="/ui/admin/telemetry"><input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="consent" value="disable"><input type="hidden" name="return" value="{{.Return}}"><button type="submit" class="secondary">Keep disabled</button></form><a class="btn secondary" href="` + telemetryPath + `">View collected data</a><button type="button" class="secondary icon-btn" data-dismiss-telemetry aria-label="Dismiss for now (telemetry stays disabled)" title="Dismiss for now (telemetry stays disabled)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button></div></section>{{end}}`
 
 type telemetryBannerView struct {
 	CSRF    string
@@ -183,17 +184,19 @@ func (s *Server) uiTelemetryConsent(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "telemetry is unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	var enable bool
+	var level int
 	switch r.Form.Get("consent") {
-	case "enable":
-		enable = true
+	case "enable", "metadata":
+		level = telemetry.LevelMetadata
+	case "count":
+		level = telemetry.LevelCount
 	case "disable":
 	default:
 		http.Error(w, "unknown consent choice", http.StatusBadRequest)
 		return
 	}
 	dest := safeReturn(r.Form.Get("return"))
-	if err := t.SetEnabled(enable); err != nil {
+	if err := t.SetLevel(level); err != nil {
 		s.Log.Warn("telemetry consent not saved", "error", err)
 		code := "save"
 		if errors.Is(err, telemetry.ErrWithdrawalUnsaved) {
@@ -202,9 +205,9 @@ func (s *Server) uiTelemetryConsent(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, withQuery(telemetryPath, "error", code), http.StatusSeeOther)
 		return
 	}
-	s.Service.Store.Audit(r.Context(), p.AccountID, "telemetry.consent", map[bool]string{true: "enabled", false: "disabled"}[enable])
+	s.Service.Store.Audit(r.Context(), p.AccountID, "telemetry.consent", map[int]string{0: "disabled", telemetry.LevelMetadata: "enabled", telemetry.LevelCount: "enabled (install count only)"}[level])
 	notice := "Telemetry disabled"
-	if enable {
+	if level != 0 {
 		notice = "Telemetry enabled. Thank you!"
 	}
 	http.Redirect(w, r, withQuery(dest, "notice", notice), http.StatusSeeOther)

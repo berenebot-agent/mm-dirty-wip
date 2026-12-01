@@ -47,7 +47,7 @@ func TestTelemetryBannerAndSettings(t *testing.T) {
 	cookie, csrf := uiSession(t, svc, root.ID)
 
 	body := uiGet(t, h, cookie, "/").Body.String()
-	if !strings.Contains(body, `id="telemetry-banner"`) || !strings.Contains(body, "Keep disabled") || !strings.Contains(body, "View collected data") {
+	if !strings.Contains(body, `id="telemetry-banner"`) || !strings.Contains(body, "Keep disabled") || !strings.Contains(body, "Count my install") || !strings.Contains(body, "Share usage metadata") || !strings.Contains(body, "View collected data") {
 		t.Fatal("system administrator does not see the consent banner")
 	}
 	rr := uiGet(t, h, cookie, "/admin/telemetry")
@@ -205,5 +205,23 @@ func TestFeedbackEndpoint(t *testing.T) {
 	}
 	if svc.Telemetry.Status().State != telemetry.Undecided {
 		t.Fatal("feedback changed telemetry consent")
+	}
+}
+
+// The banner's "Count my install" choice enables count-only reporting.
+func TestTelemetryCountOnlyChoice(t *testing.T) {
+	svc, h, root, _ := systemAdminFixture(t)
+	srv, _ := telemetryCollector(t)
+	installTelemetry(t, svc, srv.URL)
+	cookie, csrf := uiSession(t, svc, root.ID)
+	rr := domainPost(t, h, cookie, "/ui/admin/telemetry", url.Values{"_csrf": {csrf}, "consent": {"count"}, "return": {"/"}})
+	if rr.Code != http.StatusSeeOther {
+		t.Fatalf("count choice = %d", rr.Code)
+	}
+	if st := svc.Telemetry.Status(); st.State != telemetry.Enabled || st.Level != telemetry.LevelCount {
+		t.Fatalf("status = %+v", st)
+	}
+	if page := uiGet(t, h, cookie, "/admin/telemetry").Body.String(); !strings.Contains(page, "Install count only") {
+		t.Error("settings page does not show count-only mode")
 	}
 }

@@ -18,6 +18,11 @@ All notable changes to Mammoth Mail are documented here. This project follows
   **Submit feedback** form relayed through the server. New optional setting:
   `TELEMETRY_DEPLOYMENT` (the image sets `docker`).
   See docs/TELEMETRY.md.
+- **Two telemetry consent modes.** The banner and the Privacy & Telemetry tab
+  now offer **Count my install** (a random install ID, app version and basic
+  platform details; no metrics or error counts) or **Share usage metadata** (the
+  existing full set), alongside **Keep disabled**. Existing consent keeps its
+  current behaviour.
 
 - **Default Reply-To per inbox.** The Identity tab of inbox settings and
   `PATCH /v1/inboxes/{id}` (`reply_to`) set a Reply-To that persists: any send,
