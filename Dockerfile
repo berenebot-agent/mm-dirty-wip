@@ -39,6 +39,8 @@ COPY LICENSE THIRD_PARTY_NOTICES.md /usr/local/share/doc/mammothmail/
 
 COPY --from=build /out/mammothmail /usr/local/bin/mammothmail
 COPY --from=build /out/mammothmail-mx /usr/local/bin/mammothmail-mx
+# Labels the deployment method in opt-in QuollCall telemetry (docs/TELEMETRY.md).
+ENV TELEMETRY_DEPLOYMENT=docker
 VOLUME ["/data"]
 EXPOSE 8081 8082
 ENTRYPOINT ["/usr/local/bin/mammothmail"]

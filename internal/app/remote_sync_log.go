@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"time"
@@ -137,6 +138,10 @@ func (m *RemoteMailboxService) remoteProviderLabel(ctx context.Context, accountI
 // "complete", "partial" or "error"; an error is additionally rendered as an
 // error attribute. It never blocks and never fails a pass.
 func (m *RemoteMailboxService) logRemoteSync(ctx context.Context, accountID, inboxID string, r remoteSyncResult) {
+	m.Service.Usage.MessagesSynced(r.new)
+	if r.err != nil {
+		m.Service.Usage.ConnectorSyncFailed(errors.Is(r.err, context.DeadlineExceeded))
+	}
 	logger := m.Service.Log
 	if logger == nil {
 		logger = slog.Default()

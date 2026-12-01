@@ -33,6 +33,7 @@ import (
 	"github.com/dellarb/mammothmail/internal/mxwire"
 	"github.com/dellarb/mammothmail/internal/safepath"
 	"github.com/dellarb/mammothmail/internal/store"
+	"github.com/dellarb/mammothmail/internal/telemetry"
 	"github.com/dellarb/mammothmail/internal/transport"
 	_ "github.com/dellarb/mammothmail/internal/transport/brevo"
 	_ "github.com/dellarb/mammothmail/internal/transport/cloudflare"
@@ -99,8 +100,14 @@ type Service struct {
 	// constructing the worker; when nil (tests, or a wiring that delivers only on
 	// the periodic poll) a send simply enqueues and delivery waits for the next
 	// tick. Wake requests an immediate delivery pass and never blocks.
-	OutboxWaker         OutboxWaker
-	ActionWaker         OutboxWaker
+	OutboxWaker OutboxWaker
+	ActionWaker OutboxWaker
+	// Usage holds the process-local counters reported by opt-in telemetry.
+	// Nil (struct-literal tests) is safe: every increment is a no-op.
+	Usage *telemetry.Counters
+	// Telemetry is the QuollCall integration. cmd/server sets it; when nil
+	// (tests) the consent banner, settings and feedback report unavailable.
+	Telemetry           *telemetry.Manager
 	Log                 *slog.Logger
 	EncryptionKey       []byte
 	legacyEncryptionKey []byte
@@ -203,7 +210,7 @@ func New(cfg config.Config, st *store.Store, hub *events.Hub) (*Service, error) 
 	if concurrency < 1 {
 		concurrency = 32
 	}
-	return &Service{Config: cfg, Store: st, Hub: hub, Log: slog.Default(), EncryptionKey: key, legacyEncryptionKey: legacyKey, unroutedLim: newRateLimiter(1, time.Minute), sendLim: newRateLimiter(cfg.SendLimitPerMinute, time.Minute), dialMXIngestSem: make(chan struct{}, concurrency)}, nil
+	return &Service{Config: cfg, Store: st, Hub: hub, Log: slog.Default(), EncryptionKey: key, legacyEncryptionKey: legacyKey, unroutedLim: newRateLimiter(1, time.Minute), sendLim: newRateLimiter(cfg.SendLimitPerMinute, time.Minute), dialMXIngestSem: make(chan struct{}, concurrency), Usage: new(telemetry.Counters)}, nil
 }
 
 // providerSourceLabel returns the human source label for a webhook provider
@@ -2430,6 +2437,9 @@ func (s *Service) Deliver(ctx context.Context, accountID, msgID, claim string) e
 	}
 	outcomeCtx, cancelOutcome := outcomeContext(ctx)
 	defer cancelOutcome()
+	// The provider accepted the message; count it whatever the bookkeeping
+	// outcome below (a cancelled row or a lapsed claim does not unsend it).
+	s.Usage.MessageSent()
 	_, events, err := s.Store.MarkSent(outcomeCtx, m.AccountID, m.ID, providerResult.ProviderMessageID, sending.Provider, claim)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -2590,6 +2600,7 @@ func (s *Service) fail(ctx context.Context, m model.Message, err error, provider
 		if ferr != nil {
 			return ferr
 		}
+		s.Usage.MessageFailed()
 		for _, ev := range events {
 			s.Hub.Publish(ev)
 		}
@@ -2605,6 +2616,7 @@ func (s *Service) fail(ctx context.Context, m model.Message, err error, provider
 	if ferr != nil {
 		return ferr
 	}
+	s.Usage.MessageFailed()
 	for _, ev := range events {
 		s.Hub.Publish(ev)
 	}

@@ -25,6 +25,7 @@ import (
 	"github.com/dellarb/mammothmail/internal/logging"
 	"github.com/dellarb/mammothmail/internal/privdrop"
 	"github.com/dellarb/mammothmail/internal/store"
+	"github.com/dellarb/mammothmail/internal/telemetry"
 	"github.com/dellarb/mammothmail/internal/transport/mxdial"
 )
 
@@ -160,6 +161,20 @@ func main() {
 	}
 	svc.Log = log
 	st.SetInboxLogger(log)
+	// Opt-in QuollCall telemetry and feedback. It never blocks startup: with no
+	// recorded consent it does no network, identity, proof or metric work, and a
+	// configuration error only disables telemetry (see docs/TELEMETRY.md).
+	svc.Telemetry = telemetry.New(telemetry.Options{
+		DataDir:     cfg.DataDir,
+		Version:     cfg.Build,
+		Environment: cfg.TelemetryEnvironment,
+		Deployment:  cfg.TelemetryDeployment,
+		Counters:    svc.Usage,
+		Gauges:      st.TelemetryGauges,
+		Log:         log,
+	})
+	svc.Telemetry.Start()
+	defer svc.Telemetry.Stop()
 	dialTLS, err := mxdial.ReceiverTLS(cfg.DialMXCAFile)
 	if err != nil {
 		log.Error("invalid Dial MX TLS configuration", "error", err)

@@ -95,6 +95,14 @@ If `APP_ENCRYPTION_KEY` is **not** supplied, Mammoth Mail generates `./data/encr
 
 For a more restricted container configuration, the repository provides `docker-compose.advanced.yml` with a read-only root filesystem and other hardening settings. The regular single-container setup is the simplest starting point.
 
+QuollCall telemetry and feedback state lives under `./data` too:
+`telemetry-consent.json` (the administrator's choice) and
+`quollcall/mammoth-mail/` (the pseudonymous installation identity, created only
+on first permitted transmission). Keep both across upgrades and moves. Telemetry
+is off unless the system administrator enables it. `DO_NOT_TRACK=1` forces it off,
+and `TELEMETRY_ENVIRONMENT=hosted` labels a hosted platform. See
+[Telemetry and privacy](TELEMETRY.md).
+
 ## Updates and recovery
 
 Before upgrading, back up `./data` and your external encryption key if used. Update the image and recreate the container:

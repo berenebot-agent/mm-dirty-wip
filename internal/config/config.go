@@ -128,6 +128,13 @@ type Config struct {
 	// and the discovery document so an operator can tell "not fixed" from "not
 	// deployed".
 	Build string
+	// TelemetryEnvironment and TelemetryDeployment label QuollCall telemetry
+	// and feedback (TELEMETRY_ENVIRONMENT: "self-hosted" or "hosted";
+	// TELEMETRY_DEPLOYMENT: a short label such as "docker", set by the image).
+	// They are kept raw here: the telemetry package validates them, so a bad
+	// value disables nothing but telemetry and never blocks startup.
+	TelemetryEnvironment string
+	TelemetryDeployment  string
 }
 
 func Load() (Config, error) {
@@ -203,6 +210,8 @@ func Load() (Config, error) {
 		DialMXCAFile:            strings.TrimSpace(os.Getenv("DIALMX_CA_FILE")),
 		DNSFallbackServers:      dnsFallbackServers,
 		Build:                   strings.TrimSpace(os.Getenv("MAIL_BUILD")),
+		TelemetryEnvironment:    strings.ToLower(strings.TrimSpace(os.Getenv("TELEMETRY_ENVIRONMENT"))),
+		TelemetryDeployment:     strings.ToLower(strings.TrimSpace(os.Getenv("TELEMETRY_DEPLOYMENT"))),
 	}
 	if cfg.Mode != "selfhosted" {
 		return Config{}, fmt.Errorf("MODE must be selfhosted")

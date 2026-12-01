@@ -147,7 +147,17 @@ for deliberate provider limits, including remote body availability and deletion.
 | [Self-hosting](docs/SELFHOSTING.md) | Deployment, TLS, backups, security and upgrades |
 | [Remote MX](docs/REMOTE_MX.md) | Tusk MX, Dial MX and separate receivers |
 | [API](docs/API.md) | Endpoints, permissions, drafts and events |
+| [Telemetry and privacy](docs/TELEMETRY.md) | Optional installation telemetry, the in-app feedback form and what each sends |
 | [Decisions](docs/DECISIONS.md) | Architecture decisions and their rationale (maintainers) |
+
+## Telemetry and feedback
+
+Mammoth Mail can share limited, installation-wide technical statistics to help
+improve it. This is **off until the system administrator opts in** from the
+banner or **Settings → Privacy & Telemetry**. It never includes message content,
+addresses, credentials or account details. `DO_NOT_TRACK=1` forces it off. The
+in-app **Feedback** form is a separate explicit action. See
+[Telemetry and privacy](docs/TELEMETRY.md) for every field sent.
 
 ## Contributing
 

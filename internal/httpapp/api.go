@@ -1442,6 +1442,7 @@ func (x *stringList) UnmarshalJSON(b []byte) error {
 	return nil
 }
 func (s *Server) apiSend(w http.ResponseWriter, r *http.Request) {
+	s.Service.Usage.APISendRequest()
 	p := principal(r)
 	var in struct {
 		InboxID string `json:"inbox_id"`

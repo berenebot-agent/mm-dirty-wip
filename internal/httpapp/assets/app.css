@@ -1049,3 +1049,18 @@ td.actions>form{display:inline-block}
 .compose-cc-line{display:flex;justify-content:space-between;align-items:baseline}
 .compose-opt-links{display:flex;gap:12px}
 .compose-opt-links .linklike[hidden],#compose-cc[hidden],#compose-bcc[hidden],#compose-replyto[hidden]{display:none}
+.telemetry-banner{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;background:var(--mm-accent-bg);border-color:var(--mm-accent-border)}
+.telemetry-banner[hidden]{display:none}
+.telemetry-banner h2{margin:0 0 4px;font-size:var(--mm-text-lg)}
+.telemetry-banner p{margin:0 0 4px}
+.telemetry-banner-text{flex:1 1 420px;min-width:0}
+.telemetry-banner-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.telemetry-banner-actions form{margin:0}
+.telemetry-actions form{margin:0}
+.telemetry-panel h4{margin:18px 0 6px}
+.telemetry-preview{max-height:320px;overflow:auto;white-space:pre}
+.feedback-rule{border:0;border-top:1px solid var(--mm-divider);margin:16px 0}
+#feedback-form textarea{width:100%;box-sizing:border-box}
+.feedback-count{margin:2px 0 8px;text-align:right}
+.feedback-ok{color:var(--mm-ok)}
+.feedback-error{color:var(--mm-danger)}

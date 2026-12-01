@@ -7701,6 +7701,77 @@ function generateBearerSecret() {
     });
   }
 
+  /* Submit feedback: posts through this server (which relays it to QuollCall)
+     and keeps the typed message on any failure so it can be retried. The
+     submit button is disabled while a request is in flight so a double click
+     cannot send twice. First-time sends can take several seconds while the
+     server computes its proof of work. */
+  var feedbackForm = document.getElementById('feedback-form');
+  if (feedbackForm) {
+    var fbStatus = document.getElementById('feedback-status');
+    var fbSubmit = document.getElementById('feedback-submit');
+    var fbMessage = document.getElementById('feedback-message');
+    var fbCount = document.getElementById('feedback-count');
+    var fbBusy = false;
+    var fbCountUpdate = function () {
+      if (fbCount && fbMessage) { fbCount.textContent = fbMessage.value.length.toLocaleString() + ' / 5,000'; }
+    };
+    if (fbMessage) { fbMessage.addEventListener('input', fbCountUpdate); }
+    var fbSay = function (text, kind) {
+      if (!fbStatus) { return; }
+      fbStatus.textContent = text;
+      fbStatus.className = 'small' + (kind ? ' feedback-' + kind : '');
+    };
+    feedbackForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (fbBusy) { return; }
+      if (!fbMessage || !fbMessage.value.trim()) {
+        fbSay('Enter a message.', 'error');
+        if (fbMessage) { fbMessage.focus(); }
+        return;
+      }
+      fbBusy = true;
+      if (fbSubmit) { fbSubmit.disabled = true; fbSubmit.textContent = 'Sending…'; }
+      fbSay('Sending your feedback. The first message from this server can take up to a minute.', '');
+      fetch(feedbackForm.action, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Accept': 'application/json' },
+        body: new URLSearchParams(new FormData(feedbackForm))
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (body) { return { ok: res.ok, body: body }; });
+      }).then(function (r) {
+        if (r.ok && r.body && r.body.ok) {
+          feedbackForm.reset();
+          fbCountUpdate();
+          fbSay('Thank you — your feedback was sent.', 'ok');
+          return;
+        }
+        fbSay((r.body && r.body.error) || 'Your feedback could not be sent. Your message is kept so you can try again.', 'error');
+      }).catch(function () {
+        fbSay('Delivery could not be confirmed. Your message may already have been received; check before sending it again.', 'error');
+      }).then(function () {
+        fbBusy = false;
+        if (fbSubmit) { fbSubmit.disabled = false; fbSubmit.textContent = 'Submit feedback'; }
+      });
+    });
+  }
+
+  /* The telemetry consent banner: dismissing it records nothing and leaves
+     telemetry disabled; it stays hidden for this browser session only. */
+  var telemetryBanner = document.getElementById('telemetry-banner');
+  if (telemetryBanner) {
+    var tbKey = 'mm-telemetry-banner-dismissed';
+    try { if (window.sessionStorage.getItem(tbKey) === '1') { telemetryBanner.hidden = true; } } catch (err) { /* storage unavailable */ }
+    var tbDismiss = telemetryBanner.querySelector('[data-dismiss-telemetry]');
+    if (tbDismiss) {
+      tbDismiss.addEventListener('click', function () {
+        telemetryBanner.hidden = true;
+        try { window.sessionStorage.setItem(tbKey, '1'); } catch (err) { /* storage unavailable */ }
+      });
+    }
+  }
+
   /* The Settings modal is rendered on /account and /admin and auto-opens so
      those routes read as one dialog. Its tab rail links to real URLs, so a tab
      click is an ordinary navigation; the only client behaviour is opening on

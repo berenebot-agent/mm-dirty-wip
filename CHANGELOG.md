@@ -8,6 +8,17 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Added
 
+- **Opt-in telemetry and in-app feedback (QuollCall).** The system administrator
+  can choose to share limited installation-wide statistics (configuration
+  counts, send/sync counters and error categories, never content) from a
+  first-run banner or the new **Settings → Privacy & Telemetry** tab. The tab
+  shows a live preview of the payload. Telemetry is off until enabled.
+  `DO_NOT_TRACK=1` forces it off, and consent is asked again if the scope
+  expands. The Feedback dialog keeps its email and GitHub links and adds a
+  **Submit feedback** form relayed through the server. New optional settings:
+  `TELEMETRY_ENVIRONMENT` and `TELEMETRY_DEPLOYMENT` (the image sets `docker`).
+  See docs/TELEMETRY.md.
+
 - **Default Reply-To per inbox.** The Identity tab of inbox settings and
   `PATCH /v1/inboxes/{id}` (`reply_to`) set a Reply-To that persists: any send,
   reply, forward or new draft that names none of its own gets it, and the compose

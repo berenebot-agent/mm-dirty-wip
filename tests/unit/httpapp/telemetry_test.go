@@ -1,0 +1,169 @@
+package httpapp_test
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/dellarb/mammothmail/internal/app"
+	"github.com/dellarb/mammothmail/internal/telemetry"
+)
+
+// telemetryCollector is a loopback mock QuollCall collector counting requests.
+func telemetryCollector(t *testing.T) (*httptest.Server, *atomic.Int64) {
+	t.Helper()
+	var n atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		n.Add(1)
+		_, _ = w.Write([]byte(`{"status":"accepted"}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &n
+}
+
+func installTelemetry(t *testing.T, svc *app.Service, collectorURL string) {
+	t.Helper()
+	zero := 0
+	svc.Telemetry = telemetry.New(telemetry.Options{DataDir: svc.Config.DataDir, Version: "1.0.0", ServerURL: collectorURL, AllowLocalHTTP: true, Difficulty: &zero, Counters: svc.Usage, Gauges: svc.Store.TelemetryGauges})
+	svc.Telemetry.Start()
+	t.Cleanup(svc.Telemetry.Stop)
+}
+
+// The consent banner appears for the system administrator until a decision,
+// and the settings page previews the payload without any network request.
+func TestTelemetryBannerAndSettings(t *testing.T) {
+	svc, h, root, _ := systemAdminFixture(t)
+	srv, hits := telemetryCollector(t)
+	installTelemetry(t, svc, srv.URL)
+	cookie, csrf := uiSession(t, svc, root.ID)
+
+	body := uiGet(t, h, cookie, "/").Body.String()
+	if !strings.Contains(body, `id="telemetry-banner"`) || !strings.Contains(body, "Keep disabled") || !strings.Contains(body, "View collected data") {
+		t.Fatal("system administrator does not see the consent banner")
+	}
+	rr := uiGet(t, h, cookie, "/admin/telemetry")
+	if rr.Code != 200 {
+		t.Fatalf("GET /admin/telemetry = %d", rr.Code)
+	}
+	page := rr.Body.String()
+	for _, want := range []string{"Privacy &amp; Telemetry", "no decision yet", "inboxes_configured", "&#34;consent_level&#34;: 1", "pseudonymous", "Every 24 hours", srv.URL} {
+		if !strings.Contains(page, want) {
+			t.Errorf("settings page missing %q", want)
+		}
+	}
+	if strings.Contains(page, `id="telemetry-banner"`) {
+		t.Error("banner repeated on the telemetry page itself")
+	}
+	if hits.Load() != 0 {
+		t.Fatal("rendering the banner or preview contacted the collector")
+	}
+	if _, err := os.Stat(filepath.Join(svc.Config.DataDir, "quollcall")); !os.IsNotExist(err) {
+		t.Fatal("preview created QuollCall state")
+	}
+
+	rr = domainPost(t, h, cookie, "/ui/admin/telemetry", url.Values{"_csrf": {csrf}, "consent": {"disable"}, "return": {"/"}})
+	if rr.Code != http.StatusSeeOther || !strings.HasPrefix(rr.Header().Get("Location"), "/?") {
+		t.Fatalf("decline = %d %s", rr.Code, rr.Header().Get("Location"))
+	}
+	if strings.Contains(uiGet(t, h, cookie, "/").Body.String(), `id="telemetry-banner"`) {
+		t.Fatal("banner shown again after an explicit decline")
+	}
+	if svc.Telemetry.Status().State != telemetry.Disabled {
+		t.Fatal("decline not recorded")
+	}
+	// An off-site return target is ignored.
+	rr = domainPost(t, h, cookie, "/ui/admin/telemetry", url.Values{"_csrf": {csrf}, "consent": {"disable"}, "return": {"//evil.example/"}})
+	if loc := rr.Header().Get("Location"); !strings.HasPrefix(loc, "/?") {
+		t.Fatalf("open redirect: %s", loc)
+	}
+}
+
+// 16. Only the system administrator may change installation consent; a
+// missing CSRF token is rejected.
+func TestTelemetryConsentAuthorization(t *testing.T) {
+	svc, h, user, _, _ := httpFixture(t) // an account Admin, not the system administrator
+	srv, _ := telemetryCollector(t)
+	installTelemetry(t, svc, srv.URL)
+	cookie, csrf := uiSession(t, svc, user.ID)
+
+	if rr := domainPost(t, h, cookie, "/ui/admin/telemetry", url.Values{"_csrf": {csrf}, "consent": {"enable"}}); rr.Code != http.StatusForbidden {
+		t.Fatalf("account admin consent change = %d, want 403", rr.Code)
+	}
+	if rr := uiGet(t, h, cookie, "/admin/telemetry"); rr.Code != http.StatusForbidden {
+		t.Fatalf("account admin settings view = %d, want 403", rr.Code)
+	}
+	if strings.Contains(uiGet(t, h, cookie, "/").Body.String(), `id="telemetry-banner"`) {
+		t.Fatal("banner shown to a non-system administrator")
+	}
+	// Unauthenticated.
+	req := httptest.NewRequest("POST", "/ui/admin/telemetry", strings.NewReader(url.Values{"consent": {"enable"}}.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code == http.StatusSeeOther && strings.Contains(rr.Header().Get("Location"), "notice") {
+		t.Fatal("unauthenticated consent change accepted")
+	}
+	if svc.Telemetry.Status().State != telemetry.Undecided {
+		t.Fatal("consent changed by an unauthorised request")
+	}
+
+	sa, hsa, root, _ := systemAdminFixture(t)
+	installTelemetry(t, sa, srv.URL)
+	rootCookie, _ := uiSession(t, sa, root.ID)
+	if rr := domainPost(t, hsa, rootCookie, "/ui/admin/telemetry", url.Values{"consent": {"enable"}}); rr.Code < 400 {
+		t.Fatalf("consent change without CSRF = %d", rr.Code)
+	}
+	if sa.Telemetry.Status().State != telemetry.Undecided {
+		t.Fatal("consent changed without a CSRF token")
+	}
+}
+
+// 17. Feedback validates input, requires CSRF, is rate limited and never
+// changes consent.
+func TestFeedbackEndpoint(t *testing.T) {
+	svc, h, user, _, _ := httpFixture(t)
+	srv, hits := telemetryCollector(t)
+	installTelemetry(t, svc, srv.URL)
+	cookie, csrf := uiSession(t, svc, user.ID)
+
+	if !strings.Contains(uiGet(t, h, cookie, "/").Body.String(), `id="feedback-form"`) {
+		t.Fatal("feedback panel missing from the signed-in shell")
+	}
+	if rr := domainPost(t, h, cookie, "/ui/feedback", url.Values{"type": {"general"}, "message": {"hi"}}); rr.Code < 400 {
+		t.Fatalf("feedback without CSRF = %d", rr.Code)
+	}
+	rr := domainPost(t, h, cookie, "/ui/feedback", url.Values{"_csrf": {csrf}, "type": {"general"}, "message": {"  "}})
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("empty message = %d", rr.Code)
+	}
+	if hits.Load() != 0 {
+		t.Fatal("invalid feedback reached the collector")
+	}
+	sent := 0
+	for i := 0; i < 7; i++ {
+		rr = domainPost(t, h, cookie, "/ui/feedback", url.Values{"_csrf": {csrf}, "type": {"bug"}, "subject": {"S"}, "message": {"Something broke"}, "include_context": {"1"}})
+		var out map[string]any
+		_ = json.Unmarshal(rr.Body.Bytes(), &out)
+		if rr.Code == http.StatusOK && out["ok"] == true {
+			sent++
+			continue
+		}
+		if rr.Code != http.StatusTooManyRequests {
+			t.Fatalf("feedback %d = %d %s", i, rr.Code, rr.Body.String())
+		}
+	}
+	if sent != 5 || hits.Load() != 5 {
+		t.Fatalf("sent %d (collector saw %d), want the 5/hour limit", sent, hits.Load())
+	}
+	if svc.Telemetry.Status().State != telemetry.Undecided {
+		t.Fatal("feedback changed telemetry consent")
+	}
+}
