@@ -55,7 +55,21 @@ func TestTelemetryBannerAndSettings(t *testing.T) {
 	if end := strings.Index(banner, "</section>"); end >= 0 {
 		banner = banner[:end]
 	}
-	if !strings.Contains(banner, "Don't Share Data") || !strings.Contains(body, "Count my install") || !strings.Contains(body, "Share usage metadata") {
+	actionsAt := strings.Index(banner, `<div class="telemetry-banner-actions">`)
+	if actionsAt < 0 {
+		t.Fatal("telemetry choices are missing")
+	}
+	actions := banner[actionsAt:]
+	choiceOrder := []string{"Don't share data", "Count my install", "Share usage metadata"}
+	choiceAt := -1
+	for _, choice := range choiceOrder {
+		next := strings.Index(actions, choice)
+		if next <= choiceAt {
+			t.Fatalf("telemetry choices are missing or out of order: %q", choiceOrder)
+		}
+		choiceAt = next
+	}
+	if !strings.Contains(body, "Count my install") || !strings.Contains(body, "Share usage metadata") {
 		t.Fatal("system administrator does not see the consent banner")
 	}
 	// The banner carries exactly the two sharing buttons: the decline action is
