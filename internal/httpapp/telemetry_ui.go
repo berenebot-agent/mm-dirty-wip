@@ -47,7 +47,7 @@ const telemetrySettingsBody = settingsShellOpen + `{{if .Notice}}<div class="ok 
 <dt>Status</dt><dd>{{if .Status.Reporting}}<span class="pill ok">Enabled</span>{{else if eq .Status.State "enabled"}}<span class="pill amber">Enabled, not reporting</span>{{else if eq .Status.State "disabled"}}<span class="pill">Disabled</span>{{else if .Status.Renewal}}<span class="pill amber">Disabled — renewed consent needed</span>{{else}}<span class="pill">Disabled — no decision yet</span>{{end}}</dd>
 <dt>Destination</dt><dd><code>{{.Status.Collector}}</code> (QuollCall, operated by HGO Labs)</dd>
 <dt>Frequency</dt><dd>{{.Interval}}. The first report is sent when telemetry is enabled, and one more each time the application version changes.</dd>
-<dt>Environment</dt><dd>{{.Status.Environment}}{{with .Status.Deployment}} · {{.}}{{end}}</dd>
+{{with .Status.Deployment}}<dt>Deployment</dt><dd>{{.}}</dd>{{end}}
 <dt>Consent policy</dt><dd>Version {{.Status.PolicyVersion}}</dd>
 </dl>
 {{if .Status.Renewal}}<p class="banner warn">The data collected has changed since telemetry was enabled, so reporting has stopped until you review the payload below and enable it again.</p>{{end}}
@@ -57,7 +57,7 @@ const telemetrySettingsBody = settingsShellOpen + `{{if .Notice}}<div class="ok 
 <form method="post" action="/ui/admin/telemetry"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="consent" value="disable"><input type="hidden" name="return" value="` + telemetryPath + `"><button type="submit" class="secondary"{{if eq .Status.State "disabled"}} disabled{{end}}>{{if eq .Status.State "enabled"}}Disable telemetry{{else}}Keep disabled{{end}}</button></form>
 </div>
 <h4>Sent with every report</h4>
-<p class="muted">The product (<code>mammoth-mail</code>), application version{{with .Status.Version}} (<code>{{.}}</code>){{end}}, consent level and policy version, a random session identifier that changes every time the server starts, the deployment environment and method, the operating system and CPU architecture, and process uptime in seconds.</p>
+<p class="muted">The product (<code>mammoth-mail</code>), application version{{with .Status.Version}} (<code>{{.}}</code>){{end}}, consent level and policy version, a random session identifier that changes every time the server starts, the deployment method (when known), the operating system and CPU architecture, and process uptime in seconds.</p>
 <p class="muted">Each transmission is wrapped in a signed envelope that adds a <b>persistent pseudonymous installation identifier</b> (a public key generated on first transmission and stored under the data directory), a timestamp, a random submission identifier, a proof of work and a signature. The identifier lets the collector count installations; it is pseudonymous, not anonymous, because reports from one installation can be linked to each other. The collector necessarily sees the server's IP address when it connects.</p>
 <h4>Application metrics</h4>
 <div class="table-wrap"><table class="dense"><thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead><tbody>{{range .Catalog}}<tr><td><code>{{.Name}}</code></td><td>{{.Kind}}</td><td>{{.Description}}</td></tr>{{end}}</tbody></table></div>
@@ -115,7 +115,7 @@ func (s *Server) feedbackInfo() feedbackView {
 	v.Available = st.Available
 	v.Version = st.Version
 	v.Collector = st.Collector
-	v.Context = "environment " + st.Environment + ", platform " + runtime.GOOS + "/" + runtime.GOARCH
+	v.Context = "platform " + runtime.GOOS + "/" + runtime.GOARCH
 	if st.Deployment != "" {
 		v.Context += ", deployment " + st.Deployment
 	}

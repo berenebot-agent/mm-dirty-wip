@@ -165,13 +165,12 @@ func main() {
 	// recorded consent it does no network, identity, proof or metric work, and a
 	// configuration error only disables telemetry (see docs/TELEMETRY.md).
 	svc.Telemetry = telemetry.New(telemetry.Options{
-		DataDir:     cfg.DataDir,
-		Version:     cfg.Build,
-		Environment: cfg.TelemetryEnvironment,
-		Deployment:  cfg.TelemetryDeployment,
-		Counters:    svc.Usage,
-		Gauges:      st.TelemetryGauges,
-		Log:         log,
+		DataDir:    cfg.DataDir,
+		Version:    cfg.Build,
+		Deployment: cfg.TelemetryDeployment,
+		Counters:   svc.Usage,
+		Gauges:     st.TelemetryGauges,
+		Log:        log,
 	})
 	svc.Telemetry.Start()
 	defer svc.Telemetry.Stop()

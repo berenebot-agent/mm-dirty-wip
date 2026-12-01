@@ -99,8 +99,7 @@ QuollCall telemetry and feedback state lives under `./data` too:
 `telemetry-consent.json` (the administrator's choice) and
 `quollcall/mammoth-mail/` (the pseudonymous installation identity, created only
 on first permitted transmission). Keep both across upgrades and moves. Telemetry
-is off unless the system administrator enables it. `DO_NOT_TRACK=1` forces it off,
-and `TELEMETRY_ENVIRONMENT=hosted` labels a hosted platform. See
+is off unless the system administrator enables it, and `DO_NOT_TRACK=1` forces it off. See
 [Telemetry and privacy](TELEMETRY.md).
 
 ## Updates and recovery

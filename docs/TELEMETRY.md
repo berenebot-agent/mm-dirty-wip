@@ -24,8 +24,7 @@ installation is in one of three states:
 
 - Only the **system administrator** (the installation-level role) sees the
   banner and the **Settings → Privacy & Telemetry** tab, and only they can change
-  the choice. Account admins, mailbox users and API keys cannot. On a hosted or
-  multi-tenant installation this is the platform operator, not a tenant.
+  the choice. Account admins, mailbox users and API keys cannot.
 - The banner offers **Enable telemetry** and **Keep disabled** as equal
   choices, and a **View collected data** link. Closing it without choosing
   leaves telemetry off and hides it for that browser session.
@@ -67,7 +66,7 @@ identity.
 | --- | --- |
 | `consent_level`, `consent_version` | `1` and the consent policy version (currently `1`) |
 | `session_id` | Random identifier for this server process. It changes on every restart. |
-| `environment` | `self-hosted` or `hosted` (from `TELEMETRY_ENVIRONMENT`) |
+| `environment` | Always `self-hosted` (set by the SDK) |
 | `deployment` | Deployment method, when known: the Docker image sets `docker` |
 | `platform` | Operating system and CPU architecture, e.g. `linux/amd64` |
 | `uptime_seconds` | Seconds since the server process started |
@@ -147,7 +146,7 @@ adds a **Submit feedback** form, available to any signed-in user:
 - Optional subject (up to 200 characters)
 - Message (required, up to 5,000 characters)
 - Optional reply email. It is never pre-filled from your account.
-- Optional **basic technical context**: only `environment`, `platform` and
+- Optional **basic technical context**: only `platform` and
   `deployment`, exactly as shown next to the checkbox
 
 The form is sent to this Mammoth Mail server, which relays it to QuollCall.
@@ -175,7 +174,6 @@ for details, including backups and abuse-control records.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `DO_NOT_TRACK` | unset | `1` or `true` forces automatic reporting off |
-| `TELEMETRY_ENVIRONMENT` | `self-hosted` | Set `hosted` on a hosted/multi-tenant platform |
 | `TELEMETRY_DEPLOYMENT` | `docker` in the image | Optional deployment label (lowercase letters, digits, `-`, `_`) |
 
 An invalid value only disables telemetry or omits the label, with a warning in

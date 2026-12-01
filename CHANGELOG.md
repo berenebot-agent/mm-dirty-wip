@@ -15,8 +15,8 @@ All notable changes to Mammoth Mail are documented here. This project follows
   shows a live preview of the payload. Telemetry is off until enabled.
   `DO_NOT_TRACK=1` forces it off, and consent is asked again if the scope
   expands. The Feedback dialog keeps its email and GitHub links and adds a
-  **Submit feedback** form relayed through the server. New optional settings:
-  `TELEMETRY_ENVIRONMENT` and `TELEMETRY_DEPLOYMENT` (the image sets `docker`).
+  **Submit feedback** form relayed through the server. New optional setting:
+  `TELEMETRY_DEPLOYMENT` (the image sets `docker`).
   See docs/TELEMETRY.md.
 
 - **Default Reply-To per inbox.** The Identity tab of inbox settings and

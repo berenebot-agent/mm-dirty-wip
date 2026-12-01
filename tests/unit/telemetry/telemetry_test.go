@@ -104,7 +104,6 @@ type fixture struct {
 	dir     string
 	version string
 	policy  int
-	env     string
 	url     string
 	ctr     *telemetry.Counters
 	gauges  func(context.Context) (map[string]any, error)
@@ -113,7 +112,7 @@ type fixture struct {
 func (f fixture) manager(t *testing.T) *telemetry.Manager {
 	t.Helper()
 	m := telemetry.New(telemetry.Options{
-		DataDir: f.dir, Version: f.version, Environment: f.env, Deployment: "docker",
+		DataDir: f.dir, Version: f.version, Deployment: "docker",
 		Counters: f.ctr, Gauges: f.gauges, ServerURL: f.url, AllowLocalHTTP: true,
 		Difficulty: &zero, Interval: time.Hour, PolicyVersion: f.policy,
 	})
@@ -353,7 +352,7 @@ func TestPreviewIsLocal(t *testing.T) {
 	var data map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &data)
 	assertDocumentedTelemetry(t, data)
-	if p.SessionID != "00000000000000000000000000000000" || p.Environment != "self-hosted" || p.Deployment != "docker" {
+	if p.SessionID != "00000000000000000000000000000000" || p.Deployment != "docker" {
 		t.Fatalf("preview = %+v", p)
 	}
 	c.quiet(t, 200*time.Millisecond)
@@ -462,7 +461,7 @@ func TestFeedbackIndependentOfConsent(t *testing.T) {
 						var md map[string]string
 						_ = json.Unmarshal(s.Data[k], &md)
 						for mk := range md {
-							if mk != "environment" && mk != "platform" && mk != "deployment" {
+							if mk != "platform" && mk != "deployment" {
 								t.Errorf("unapproved metadata %q", mk)
 							}
 						}
@@ -515,17 +514,6 @@ func TestFeedbackValidation(t *testing.T) {
 	}
 	if _, err := m.BuildFeedback(telemetry.FeedbackInput{Type: "general", Message: string(long[:5000])}); err != nil {
 		t.Errorf("rejected a 5,000 character message: %v", err)
-	}
-}
-
-// 19. Hosted and self-hosted environments are classified correctly.
-func TestEnvironmentClassification(t *testing.T) {
-	for in, want := range map[string]string{"": "self-hosted", "self-hosted": "self-hosted", "selfhosted": "self-hosted", "hosted": "hosted", "cloud!": "self-hosted"} {
-		m := telemetry.New(telemetry.Options{DataDir: t.TempDir(), Version: "1.0.0", Environment: in, ServerURL: "http://127.0.0.1:9", AllowLocalHTTP: true})
-		p, _ := m.Preview()
-		if p.Environment != want || m.Status().Environment != want {
-			t.Errorf("environment %q -> %q, want %q", in, p.Environment, want)
-		}
 	}
 }
 

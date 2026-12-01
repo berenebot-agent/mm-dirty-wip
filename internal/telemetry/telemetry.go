@@ -60,11 +60,10 @@ const (
 
 // Options configures a Manager. Zero values select production defaults.
 type Options struct {
-	DataDir     string
-	Version     string
-	Environment string // "self-hosted" (default) or "hosted"
-	Deployment  string // optional label, e.g. "docker"
-	Counters    *Counters
+	DataDir    string
+	Version    string
+	Deployment string // optional label, e.g. "docker"
+	Counters   *Counters
 	// Gauges returns current point-in-time configuration counts. It must be
 	// cheap; a failure omits the gauges from that report.
 	Gauges func(ctx context.Context) (map[string]any, error)
@@ -90,7 +89,6 @@ type Manager struct {
 	started  bool
 	stopped  bool
 	initErr  error
-	envLabel string
 	depLabel string
 }
 
@@ -132,14 +130,6 @@ func New(opts Options) *Manager {
 		opts.PolicyVersion = PolicyVersion
 	}
 	m := &Manager{opts: opts, log: opts.Log}
-	m.envLabel = "self-hosted"
-	switch opts.Environment {
-	case "", "self-hosted", "selfhosted":
-	case "hosted":
-		m.envLabel = "hosted"
-	default:
-		m.log.Warn("telemetry: unknown TELEMETRY_ENVIRONMENT; using self-hosted", "value", opts.Environment)
-	}
 	if opts.Deployment != "" {
 		if protocol.Label.MatchString(opts.Deployment) {
 			m.depLabel = opts.Deployment
@@ -153,7 +143,6 @@ func New(opts Options) *Manager {
 		Product:        Product,
 		Version:        SanitizeVersion(opts.Version),
 		DataDir:        opts.DataDir,
-		Environment:    m.envLabel,
 		Deployment:     m.depLabel,
 		Interval:       opts.Interval,
 		AllowLocalHTTP: opts.AllowLocalHTTP,
@@ -303,7 +292,6 @@ type Status struct {
 	Unavailable   string
 	Collector     string
 	Interval      time.Duration
-	Environment   string
 	Deployment    string
 	Version       string
 	PolicyVersion int
@@ -322,7 +310,6 @@ func (m *Manager) Status() Status {
 		Available:     m.client != nil,
 		Collector:     m.opts.ServerURL,
 		Interval:      m.opts.Interval,
-		Environment:   m.envLabel,
 		Deployment:    m.depLabel,
 		Version:       SanitizeVersion(m.opts.Version),
 		PolicyVersion: m.opts.PolicyVersion,
@@ -418,7 +405,7 @@ func (m *Manager) BuildFeedback(in FeedbackInput) (quollcall.Feedback, error) {
 // feedbackContext is the optional technical context: the approved protocol
 // fields only.
 func (m *Manager) feedbackContext() map[string]string {
-	md := map[string]string{"environment": m.envLabel, "platform": runtime.GOOS + "/" + runtime.GOARCH}
+	md := map[string]string{"platform": runtime.GOOS + "/" + runtime.GOARCH}
 	if m.depLabel != "" {
 		md["deployment"] = m.depLabel
 	}
