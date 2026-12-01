@@ -192,8 +192,11 @@ func TestFeedbackEndpoint(t *testing.T) {
 	installTelemetry(t, svc, srv.URL)
 	cookie, csrf := uiSession(t, svc, user.ID)
 
-	if !strings.Contains(uiGet(t, h, cookie, "/").Body.String(), `id="feedback-form"`) {
-		t.Fatal("feedback panel missing from the signed-in shell")
+	page := uiGet(t, h, cookie, "/").Body.String()
+	for _, want := range []string{`id="feedback-form"`, `id="feedback-context" checked`, `Include basic technical information about your install (no personal information or content)`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("feedback panel missing %q", want)
+		}
 	}
 	if rr := domainPost(t, h, cookie, "/ui/feedback", url.Values{"type": {"general"}, "message": {"hi"}}); rr.Code < 400 {
 		t.Fatalf("feedback without CSRF = %d", rr.Code)
