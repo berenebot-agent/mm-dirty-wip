@@ -207,11 +207,12 @@ func (s *Server) uiTelemetryConsent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Service.Store.Audit(r.Context(), p.AccountID, "telemetry.consent", map[int]string{0: "disabled", telemetry.LevelMetadata: "enabled", telemetry.LevelCount: "enabled (install count only)"}[level])
-	notice := "Telemetry disabled"
+	// Enabling in either mode shows no toast; only a disable is confirmed.
 	if level != 0 {
-		notice = "Telemetry enabled. Thank you!"
+		http.Redirect(w, r, dest, http.StatusSeeOther)
+		return
 	}
-	http.Redirect(w, r, withQuery(dest, "notice", notice), http.StatusSeeOther)
+	http.Redirect(w, r, withQuery(dest, "notice", "Telemetry disabled"), http.StatusSeeOther)
 }
 
 // uiFeedbackSubmit relays an explicit feedback submission through the SDK. It
