@@ -28,7 +28,7 @@ installation is in one of three states:
   the choice. Account admins, mailbox users and API keys cannot.
 - The banner offers two buttons, with no wizard: **Count my install** and
   **Share usage metadata**. **Don't Share Data** is a text link placed
-  to the left of the banner text. The banner has no dismiss button and no
+  immediately before those buttons in the upper-right action group. The banner has no dismiss button and no
   collected-data link: the payload preview and the full disclosure live on
   **Settings → Privacy & Telemetry**, and leaving the banner unanswered keeps
   telemetry off.

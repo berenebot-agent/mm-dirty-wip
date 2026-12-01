@@ -408,8 +408,8 @@ All notable changes to Mammoth Mail are documented here. This project follows
 - **The telemetry consent banner is two buttons and a text link.** The
   **View collected data** link and the dismiss (×) button are gone, so the
   banner carries only **Count my install** and **Share usage metadata**.
-  **Don't Share Data** is the text link and now sits to the left of
-  the banner text. The payload preview and full disclosure remain on
+  **Don't Share Data** appears as a text link immediately before the two buttons
+  at the top right of the banner. The payload preview and full disclosure remain on
   **Settings → Privacy & Telemetry**, and an unanswered banner still keeps
   telemetry off.
 
