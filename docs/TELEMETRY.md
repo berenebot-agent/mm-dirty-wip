@@ -34,7 +34,13 @@ installation is in one of three states:
   policy version. Consent given under an older policy then stops reporting and
   the banner asks again. Nothing new is sent until the administrator enables it again.
 - Before consent, Mammoth Mail makes **no** request to QuollCall, generates no
-  identity, does no proof of work and reads no metrics.
+  identity, does no proof of work and reads no metrics. The in-memory process
+  counters (below) still count from server start, though, so the first report
+  after enabling can include activity from before consent.
+- At startup, stored consent is honoured only if Mammoth Mail can rewrite the
+  consent file. If it cannot, a later withdrawal could not be saved either, so
+  reporting is held off and the settings tab says so until telemetry is enabled
+  again with a writable data directory.
 
 ### Withdrawing consent
 
@@ -44,6 +50,23 @@ possible, and nothing further is sent automatically. A report the collector has
 already received cannot be recalled. Mammoth Mail has no remote-deletion
 control. Previously submitted data expires under the collector's retention
 policy, described below.
+
+Concurrent changes are applied one at a time, so the saved choice, the settings
+tab and the reporting client always agree on the last decision.
+
+If the withdrawal **cannot be saved** (for example the disk is full or the data
+directory is read-only), reporting still stops immediately and the settings tab
+shows "Disabled — not saved yet" with a warning. Mammoth Mail then:
+
+1. deletes the stored consent file if it can (a missing file reads as "no
+   decision", which sends nothing and shows the banner again after a restart);
+2. retries saving the withdrawal every minute and once more at shutdown;
+3. at the next startup, does not report under stored consent it cannot rewrite.
+
+The remaining gap: if neither the save nor the deletion works and the server
+restarts after the data directory becomes writable again, the old consent
+still applies. The settings tab, the warning in the log and the step above make
+this visible; disable telemetry again after such a restart.
 
 ### `DO_NOT_TRACK`
 
@@ -77,7 +100,7 @@ identity.
 | Field | Meaning |
 | --- | --- |
 | `product` | `mammoth-mail` |
-| `version` | The running build identity (`MAIL_BUILD` / the image stamp), normalised |
+| `version` | The semantic release version (e.g. `0.1.0-beta.9`) for release images; otherwise the running build identity (`MAIL_BUILD` / the image stamp), normalised |
 | `public_key` | The **persistent pseudonymous installation identifier** (see below) |
 | `timestamp`, `submission_id` | Send time and a random per-submission identifier |
 | `proof` | Proof of work, used as an anti-abuse measure |
@@ -91,16 +114,22 @@ IP addresses in memory for abuse controls and does not store them.
 All values are installation-wide. Nothing is per user, per account, per
 mailbox or per tenant.
 
+Recommended aggregations use the modes QuollCall supports (`latest`, `sum`,
+`average`, `counter_delta`, `percentage`):
+
 | Field | Type | Meaning | Recommended aggregation |
 | --- | --- | --- | --- |
-| `inboxes_configured` | gauge | Inboxes on the installation (domain and connected) | latest per installation; sum/median across installations |
-| `connectors_configured` | gauge | Connected mailboxes (Gmail, Microsoft, One or IMAP) | latest per installation; sum/median |
-| `connectors_enabled` | gauge | Connected mailboxes that are enabled | latest per installation; sum/median |
-| `outbound_providers_configured` | gauge | Domains with a sending provider configured | latest per installation; sum/median |
-| `messages_sent_total` | process counter | Outbound messages accepted by the sending provider since the process started | per-session delta; sum deltas |
-| `messages_failed_total` | process counter | Failed outbound delivery attempts (retried or final) since the process started | per-session delta; sum deltas |
-| `messages_synced_total` | process counter | New messages detected by connected-mailbox sync since the process started | per-session delta; sum deltas |
-| `api_send_requests_total` | process counter | `POST /v1/send` requests since the process started | per-session delta; sum deltas |
+| `inboxes_configured` | gauge | Inboxes on the installation (domain and connected) | `sum` or `average` (each installation's latest in-window value) |
+| `connectors_configured` | gauge | Connected mailboxes (Gmail, Microsoft, One or IMAP) | `sum` or `average` |
+| `connectors_enabled` | gauge | Connected mailboxes that are enabled | `sum` or `average` |
+| `outbound_providers_configured` | gauge | Domains with a sending provider configured | `sum` or `average` |
+| `messages_sent_total` | process counter | Outbound messages accepted by the sending provider since the process started | `counter_delta`, persistent counter off |
+| `messages_failed_total` | process counter | Failed outbound delivery attempts (retried or final) since the process started | `counter_delta`, persistent counter off |
+| `messages_synced_total` | process counter | New messages detected by connected-mailbox sync since the process started | `counter_delta`, persistent counter off |
+| `api_send_requests_total` | process counter | `POST /v1/send` requests since the process started | `counter_delta`, persistent counter off |
+
+Error categories have no aggregation setting: QuollCall's error series always
+use counter-delta rules.
 
 | Error category (`errors`) | Type | Meaning |
 | --- | --- | --- |
@@ -113,6 +142,13 @@ mailbox or per tenant.
 - **Process counters** start at zero when the server starts, are held in
   memory only (no database writes), and reset on restart. Use `session_id` to
   tell sessions apart. Values are cumulative within a session.
+- Process counters count **whatever the consent state**: they start with the
+  process, not with consent. The first report after telemetry is enabled can
+  therefore include aggregate activity from before it was enabled (for example
+  messages sent earlier in the same process). Nothing is transmitted before
+  consent. With `counter_delta` and persistent counters off, QuollCall treats a
+  session's first report as a baseline, so that earlier activity does not
+  count as an increment.
 - Error counters carry a fixed category only, never an error message, provider
   response or log line.
 

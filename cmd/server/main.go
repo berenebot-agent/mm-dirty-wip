@@ -35,6 +35,11 @@ import (
 // compare with the commit they deployed.
 var buildVersion = ""
 
+// releaseVersion is the semantic release version (e.g. 0.1.0-beta.9), stamped
+// with -ldflags by release builds only. Telemetry reports it when set and
+// falls back to the build identity otherwise.
+var releaseVersion = ""
+
 // buildIdentity resolves the running build's identity.
 func buildIdentity(configured string) string {
 	if configured != "" {
@@ -166,7 +171,7 @@ func main() {
 	// configuration error only disables telemetry (see docs/TELEMETRY.md).
 	svc.Telemetry = telemetry.New(telemetry.Options{
 		DataDir:    cfg.DataDir,
-		Version:    cfg.Build,
+		Version:    telemetry.ReportedVersion(releaseVersion, cfg.Build),
 		Deployment: cfg.TelemetryDeployment,
 		Counters:   svc.Usage,
 		Gauges:     st.TelemetryGauges,

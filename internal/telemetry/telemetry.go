@@ -41,6 +41,8 @@ const (
 	ConsentLevel = 1
 	// DefaultInterval is the automatic reporting interval.
 	DefaultInterval = 24 * time.Hour
+	// DefaultRetryInterval is how often an unsaved withdrawal is saved again.
+	DefaultRetryInterval = time.Minute
 	// PrivacyURL documents exactly what is sent.
 	PrivacyURL = "https://github.com/dellarb/mammothmail/blob/main/docs/TELEMETRY.md"
 	// CollectorPrivacyURL is the collector operator's privacy and retention policy.
@@ -76,6 +78,12 @@ type Options struct {
 	Difficulty     *int
 	Interval       time.Duration
 	PolicyVersion  int
+	RetryInterval  time.Duration
+	// PersistFault, when set, runs before each consent-file operation ("save"
+	// or "remove"); a non-nil result fails that operation.
+	PersistFault func(op string) error
+	// OnConsent, when set, observes every consent level pushed to the SDK.
+	OnConsent func(level int)
 }
 
 // Manager is the one per-process telemetry integration.
@@ -84,12 +92,27 @@ type Manager struct {
 	client *quollcall.Client // nil when the SDK could not be configured
 	log    *slog.Logger
 
-	mu       sync.Mutex
-	stored   storedConsent
-	started  bool
-	stopped  bool
+	// opMu serializes consent transitions so the consent file, the in-memory
+	// decision and the SDK's consent always end in the same state.
+	opMu sync.Mutex
+
+	mu      sync.Mutex
+	stored  storedConsent
+	started bool
+	stopped bool
+	// unsaved: a withdrawal is in effect in memory and the SDK but is not yet
+	// in the consent file; it is retried until saved.
+	unsaved  bool
+	retrying bool
+	// held: stored consent is enabled but the consent file could not be
+	// rewritten at startup, so reporting stays off (fail closed) until an
+	// administrator enables it again successfully.
+	held     bool
 	initErr  error
 	depLabel string
+
+	done chan struct{}
+	wg   sync.WaitGroup
 }
 
 type storedConsent struct {
@@ -99,6 +122,18 @@ type storedConsent struct {
 }
 
 var versionChar = regexp.MustCompile(`[^A-Za-z0-9.+_-]`)
+
+var releaseTag = regexp.MustCompile(`^v?([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$`)
+
+// ReportedVersion picks the application version telemetry reports: the
+// semantic release version (e.g. "v0.1.0-beta.9" or "0.1.0-beta.9") when the
+// binary carries one, otherwise the existing build identity.
+func ReportedVersion(release, build string) string {
+	if m := releaseTag.FindStringSubmatch(strings.TrimSpace(release)); m != nil {
+		return m[1]
+	}
+	return build
+}
 
 // SanitizeVersion maps the build identity (a release tag, a commit, or a build
 // timestamp such as 2026-12-01T08:53:06Z) onto the protocol's version syntax.
@@ -129,7 +164,10 @@ func New(opts Options) *Manager {
 	if opts.PolicyVersion == 0 {
 		opts.PolicyVersion = PolicyVersion
 	}
-	m := &Manager{opts: opts, log: opts.Log}
+	if opts.RetryInterval == 0 {
+		opts.RetryInterval = DefaultRetryInterval
+	}
+	m := &Manager{opts: opts, log: opts.Log, done: make(chan struct{})}
 	if opts.Deployment != "" {
 		if protocol.Label.MatchString(opts.Deployment) {
 			m.depLabel = opts.Deployment
@@ -138,6 +176,14 @@ func New(opts Options) *Manager {
 		}
 	}
 	m.stored = m.load()
+	if m.effectiveLocked() == Enabled {
+		// Report only while a withdrawal could be saved: if the consent file
+		// cannot be rewritten now, a withdrawal could not be either.
+		if err := m.save(m.stored); err != nil {
+			m.held = true
+			m.log.Error("telemetry consent file not writable; automatic reporting held off", "error", err)
+		}
+	}
 	client, err := quollcall.New(quollcall.Config{
 		ServerURL:      opts.ServerURL,
 		Product:        Product,
@@ -177,7 +223,17 @@ func (m *Manager) load() storedConsent {
 	return c
 }
 
+func (m *Manager) fault(op string) error {
+	if m.opts.PersistFault != nil {
+		return m.opts.PersistFault(op)
+	}
+	return nil
+}
+
 func (m *Manager) save(c storedConsent) error {
+	if err := m.fault("save"); err != nil {
+		return err
+	}
 	raw, err := json.Marshal(c)
 	if err != nil {
 		return err
@@ -213,19 +269,45 @@ func (m *Manager) effectiveLocked() State {
 	return m.stored.State
 }
 
-// apply pushes the effective state to the SDK: undecided and disabled are
-// level 0, enabled is level 1 under the current policy.
+// removeConsent deletes the consent file. A missing file reads as undecided,
+// which sends nothing, so this is the fallback when a withdrawal cannot be
+// written: unlinking needs no free space.
+func (m *Manager) removeConsent() error {
+	if err := m.fault("remove"); err != nil {
+		return err
+	}
+	err := os.Remove(filepath.Join(m.opts.DataDir, consentFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+// apply pushes the effective state to the SDK: undecided, disabled and held
+// are level 0, enabled is level 1 under the current policy. Callers other
+// than New hold opMu.
 func (m *Manager) apply() {
 	m.mu.Lock()
-	state := m.effectiveLocked()
+	on := m.effectiveLocked() == Enabled && !m.held
 	m.mu.Unlock()
+	if on {
+		m.setConsent(ConsentLevel)
+	} else {
+		m.setConsent(0)
+	}
+}
+
+func (m *Manager) setConsent(level int) {
 	if m.client == nil {
 		return
 	}
-	if state == Enabled {
-		m.client.SetConsent(ConsentLevel, m.opts.PolicyVersion)
+	if level > 0 {
+		m.client.SetConsent(level, m.opts.PolicyVersion)
 	} else {
 		m.client.SetConsent(0, 0)
+	}
+	if m.opts.OnConsent != nil {
+		m.opts.OnConsent(level)
 	}
 }
 
@@ -245,36 +327,124 @@ func (m *Manager) Start() {
 	m.client.Start()
 }
 
-// Stop cancels and joins automatic work. Safe to call more than once.
+// Stop cancels and joins automatic work, including the withdrawal retry, and
+// makes one last attempt to save an unsaved withdrawal. Safe to call more
+// than once.
 func (m *Manager) Stop() {
-	if m == nil || m.client == nil {
+	if m == nil {
 		return
 	}
 	m.mu.Lock()
+	first := !m.stopped
 	m.stopped = true
 	m.mu.Unlock()
-	m.client.Stop()
+	if first {
+		close(m.done)
+	}
+	m.wg.Wait()
+	if first {
+		m.retryWithdrawal()
+	}
+	if m.client != nil {
+		m.client.Stop()
+	}
 }
+
+// ErrWithdrawalUnsaved means telemetry was turned off but the decision could
+// not be saved. Reporting has stopped; saving is retried in the background.
+var ErrWithdrawalUnsaved = errors.New("telemetry withdrawal not saved")
 
 // SetEnabled records an administrator's explicit decision and applies it
 // immediately. Disabling cancels outstanding automatic work where possible.
+// Transitions are serialized, so concurrent calls leave the consent file, the
+// reported status and the SDK agreeing on the last decision.
+//
+// A withdrawal always takes effect, even if it cannot be saved: the SDK stops
+// first, the status shows the unsaved withdrawal, the old consent file is
+// removed if possible (a missing file reads as undecided) and the write is
+// retried until it succeeds. The error then wraps ErrWithdrawalUnsaved.
 func (m *Manager) SetEnabled(enabled bool) error {
+	m.opMu.Lock()
+	defer m.opMu.Unlock()
 	c := storedConsent{State: Disabled, DecidedAt: time.Now().UTC()}
 	if enabled {
 		c = storedConsent{State: Enabled, PolicyVersion: m.opts.PolicyVersion, DecidedAt: c.DecidedAt}
 	}
-	if !enabled && m.client != nil {
+	if !enabled {
 		// Withdraw before the write so a failed write still stops reporting.
-		m.client.SetConsent(0, 0)
+		m.setConsent(0)
 	}
-	if err := m.save(c); err != nil {
+	err := m.save(c)
+	if err != nil && enabled {
+		// Nothing changed: the previous decision (and any unsaved
+		// withdrawal still being retried) stays in effect.
 		return fmt.Errorf("save telemetry consent: %w", err)
 	}
 	m.mu.Lock()
 	m.stored = c
+	m.held = false
+	m.unsaved = err != nil
 	m.mu.Unlock()
+	if err != nil {
+		if rmErr := m.removeConsent(); rmErr != nil {
+			m.log.Error("telemetry withdrawal not saved and old consent not removed; retrying", "error", err, "remove_error", rmErr)
+		} else {
+			m.log.Error("telemetry withdrawal not saved; old consent removed, retrying", "error", err)
+		}
+		m.startRetry()
+		return fmt.Errorf("%w: %w", ErrWithdrawalUnsaved, err)
+	}
 	m.apply()
 	return nil
+}
+
+// startRetry launches the background save of an unsaved withdrawal, unless
+// one is running or the manager has stopped. The caller holds opMu.
+func (m *Manager) startRetry() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.retrying || m.stopped {
+		return
+	}
+	m.retrying = true
+	m.wg.Add(1)
+	go func() {
+		defer m.wg.Done()
+		t := time.NewTicker(m.opts.RetryInterval)
+		defer t.Stop()
+		for {
+			select {
+			case <-m.done:
+				return
+			case <-t.C:
+				if m.retryWithdrawal() {
+					return
+				}
+			}
+		}
+	}()
+}
+
+// retryWithdrawal saves an unsaved withdrawal. It reports true when nothing
+// remains to retry, and then also ends the retry loop's claim.
+func (m *Manager) retryWithdrawal() bool {
+	m.opMu.Lock()
+	defer m.opMu.Unlock()
+	m.mu.Lock()
+	pending, c := m.unsaved, m.stored
+	m.mu.Unlock()
+	if pending {
+		if err := m.save(c); err != nil {
+			m.log.Warn("telemetry withdrawal still not saved; retrying", "error", err)
+			return false
+		}
+		m.log.Info("telemetry withdrawal saved")
+	}
+	m.mu.Lock()
+	m.unsaved = false
+	m.retrying = false
+	m.mu.Unlock()
+	return true
 }
 
 // DoNotTrack reports the DO_NOT_TRACK override, matching the SDK's rule.
@@ -287,6 +457,8 @@ func DoNotTrack() bool {
 type Status struct {
 	State         State
 	Renewal       bool // consent was given under an older policy
+	Unsaved       bool // telemetry is off, but the withdrawal is not saved yet
+	Held          bool // enabled, but held off: the consent file is not writable
 	DoNotTrack    bool
 	Available     bool
 	Unavailable   string
@@ -298,7 +470,9 @@ type Status struct {
 }
 
 // Reporting reports whether automatic telemetry is actually active.
-func (s Status) Reporting() bool { return s.State == Enabled && !s.DoNotTrack && s.Available }
+func (s Status) Reporting() bool {
+	return s.State == Enabled && !s.Held && !s.DoNotTrack && s.Available
+}
 
 func (m *Manager) Status() Status {
 	m.mu.Lock()
@@ -306,6 +480,8 @@ func (m *Manager) Status() Status {
 	st := Status{
 		State:         m.effectiveLocked(),
 		Renewal:       m.stored.State == Enabled && m.stored.PolicyVersion != m.opts.PolicyVersion,
+		Unsaved:       m.unsaved,
+		Held:          m.held,
 		DoNotTrack:    DoNotTrack(),
 		Available:     m.client != nil,
 		Collector:     m.opts.ServerURL,

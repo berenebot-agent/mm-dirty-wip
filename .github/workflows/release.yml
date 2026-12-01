@@ -109,6 +109,8 @@ jobs:
           push: true
           tags: ${{ steps.core_meta.outputs.tags }}
           labels: ${{ steps.core_meta.outputs.labels }}
+          build-args: |
+            MAIL_VERSION=${{ steps.release.outputs.version }}
 
       - name: Compute MX image tags
         id: mx_meta

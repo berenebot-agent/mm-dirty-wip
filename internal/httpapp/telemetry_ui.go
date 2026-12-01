@@ -20,6 +20,7 @@ const (
 	feedbackPerHour   = 5
 	feedbackRateLabel = "You have sent several messages recently. Please wait a while before sending more."
 	consentSaveError  = "The telemetry choice could not be saved, so automatic reporting stays off. Check that the data directory is writable."
+	withdrawSaveError = "Telemetry is off and nothing more will be sent, but the choice could not be saved. Check that the data directory is writable."
 )
 
 type telemetryView struct {
@@ -44,24 +45,26 @@ const telemetrySettingsBody = settingsShellOpen + `{{if .Notice}}<div class="ok 
 {{if .Unavailable}}<p class="banner warn">Telemetry is unavailable on this installation{{with .Status.Unavailable}}: {{.}}{{end}}. Nothing is sent automatically. The rest of Mammoth Mail is unaffected.</p>{{end}}
 <p>Mammoth Mail is free and open source. You can help improve it by voluntarily sharing limited technical statistics about this installation, feature usage and reliability. Telemetry is optional and off until an administrator turns it on. Automatic reports never include message content, email addresses, mailbox names, domains, credentials or personal account information.</p>
 <dl class="dialog-usage">
-<dt>Status</dt><dd>{{if .Status.Reporting}}<span class="pill ok">Enabled</span>{{else if eq .Status.State "enabled"}}<span class="pill amber">Enabled, not reporting</span>{{else if eq .Status.State "disabled"}}<span class="pill">Disabled</span>{{else if .Status.Renewal}}<span class="pill amber">Disabled — renewed consent needed</span>{{else}}<span class="pill">Disabled — no decision yet</span>{{end}}</dd>
+<dt>Status</dt><dd>{{if .Status.Reporting}}<span class="pill ok">Enabled</span>{{else if eq .Status.State "enabled"}}<span class="pill amber">Enabled, not reporting</span>{{else if .Status.Unsaved}}<span class="pill amber">Disabled — not saved yet</span>{{else if eq .Status.State "disabled"}}<span class="pill">Disabled</span>{{else if .Status.Renewal}}<span class="pill amber">Disabled — renewed consent needed</span>{{else}}<span class="pill">Disabled — no decision yet</span>{{end}}</dd>
 <dt>Destination</dt><dd><code>{{.Status.Collector}}</code> (QuollCall, operated by HGO Labs)</dd>
 <dt>Frequency</dt><dd>{{.Interval}}. The first report is sent when telemetry is enabled, and one more each time the application version changes.</dd>
 {{with .Status.Deployment}}<dt>Deployment</dt><dd>{{.}}</dd>{{end}}
 <dt>Consent policy</dt><dd>Version {{.Status.PolicyVersion}}</dd>
 </dl>
+{{if .Status.Unsaved}}<p class="banner warn"><b>Your choice to disable telemetry has not been saved.</b> Reporting stopped immediately and nothing more is being sent. Mammoth Mail removed the stored consent where it could and retries saving the choice every minute and at shutdown. Make the data directory writable. If the server restarts before the choice is saved, check this page and disable telemetry again.</p>{{end}}
+{{if .Status.Held}}<p class="banner warn"><b>Reporting is held off.</b> Telemetry was enabled, but the consent file in the data directory could not be updated when the server started, so a later choice to disable it could not be saved either. Nothing is sent. Make the data directory writable, then choose Enable telemetry again.</p>{{end}}
 {{if .Status.Renewal}}<p class="banner warn">The data collected has changed since telemetry was enabled, so reporting has stopped until you review the payload below and enable it again.</p>{{end}}
 {{if .Status.DoNotTrack}}<p class="banner warn"><b>DO_NOT_TRACK is set</b> in this server's environment. Automatic reporting is off regardless of the choice below. Remove the variable and restart to let this setting take effect. Explicit feedback still works.</p>{{end}}
 <div class="dialog-actions telemetry-actions">
-<form method="post" action="/ui/admin/telemetry"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="consent" value="enable"><input type="hidden" name="return" value="` + telemetryPath + `"><button type="submit"{{if eq .Status.State "enabled"}} disabled{{end}}>Enable telemetry</button></form>
-<form method="post" action="/ui/admin/telemetry"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="consent" value="disable"><input type="hidden" name="return" value="` + telemetryPath + `"><button type="submit" class="secondary"{{if eq .Status.State "disabled"}} disabled{{end}}>{{if eq .Status.State "enabled"}}Disable telemetry{{else}}Keep disabled{{end}}</button></form>
+<form method="post" action="/ui/admin/telemetry"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="consent" value="enable"><input type="hidden" name="return" value="` + telemetryPath + `"><button type="submit"{{if and (eq .Status.State "enabled") (not .Status.Held)}} disabled{{end}}>Enable telemetry</button></form>
+<form method="post" action="/ui/admin/telemetry"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="consent" value="disable"><input type="hidden" name="return" value="` + telemetryPath + `"><button type="submit" class="secondary"{{if and (eq .Status.State "disabled") (not .Status.Unsaved)}} disabled{{end}}>{{if eq .Status.State "enabled"}}Disable telemetry{{else}}Keep disabled{{end}}</button></form>
 </div>
 <h4>Sent with every report</h4>
 <p class="muted">The product (<code>mammoth-mail</code>), application version{{with .Status.Version}} (<code>{{.}}</code>){{end}}, consent level and policy version, a random session identifier that changes every time the server starts, the deployment method (when known), the operating system and CPU architecture, and process uptime in seconds.</p>
 <p class="muted">Each transmission is wrapped in a signed envelope that adds a <b>persistent pseudonymous installation identifier</b> (a public key generated on first transmission and stored under the data directory), a timestamp, a random submission identifier, a proof of work and a signature. The identifier lets the collector count installations; it is pseudonymous, not anonymous, because reports from one installation can be linked to each other. The collector necessarily sees the server's IP address when it connects.</p>
 <h4>Application metrics</h4>
 <div class="table-wrap"><table class="dense"><thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead><tbody>{{range .Catalog}}<tr><td><code>{{.Name}}</code></td><td>{{.Kind}}</td><td>{{.Description}}</td></tr>{{end}}</tbody></table></div>
-<p class="muted small">Gauges are counts read from the configuration tables at report time. Process counters start at zero when the server starts and are never stored. Error counters carry a fixed category, never an error message.</p>
+<p class="muted small">Gauges are counts read from the configuration tables at report time. Process counters start at zero when the server starts and are never stored. They count from server start whatever the telemetry choice, so the first report after enabling can include activity from before you enabled it; nothing is sent before that. Error counters carry a fixed category, never an error message.</p>
 <h4>Preview of the next report</h4>
 {{if .Preview}}<p class="muted small">Exactly the <code>data</code> object that would be sent now. Building it does not contact the collector or create an identity. The session identifier is shown as zeros; the envelope fields above are added only at transmission.</p><div class="secret"><pre class="telemetry-preview">{{.Preview}}</pre></div>{{else}}<p class="muted">No preview is available.</p>{{end}}
 <h4>Withdrawing consent</h4>
@@ -138,8 +141,11 @@ func (s *Server) telemetrySettingsGet(w http.ResponseWriter, r *http.Request) {
 	}
 	acc, _ := s.Service.Store.GetAccount(r.Context(), p.AccountID)
 	page := telemetryPage{pageData: pageData{Title: "Privacy & Telemetry", Tab: "admin", SettingsTab: "telemetry", Principal: p, CSRF: csrf(r), Account: acc, Notice: r.URL.Query().Get("notice")}}
-	if r.URL.Query().Get("error") == "save" {
+	switch r.URL.Query().Get("error") {
+	case "save":
 		page.Error = consentSaveError
+	case "withdraw":
+		page.Error = withdrawSaveError
 	}
 	view := telemetryView{Catalog: telemetry.Catalog, PrivacyURL: telemetry.PrivacyURL, PolicyURL: telemetry.CollectorPrivacyURL, Interval: formatInterval(telemetry.DefaultInterval)}
 	if t := s.Service.Telemetry; t != nil {
@@ -189,7 +195,11 @@ func (s *Server) uiTelemetryConsent(w http.ResponseWriter, r *http.Request) {
 	dest := safeReturn(r.Form.Get("return"))
 	if err := t.SetEnabled(enable); err != nil {
 		s.Log.Warn("telemetry consent not saved", "error", err)
-		http.Redirect(w, r, withQuery(telemetryPath, "error", "save"), http.StatusSeeOther)
+		code := "save"
+		if errors.Is(err, telemetry.ErrWithdrawalUnsaved) {
+			code = "withdraw"
+		}
+		http.Redirect(w, r, withQuery(telemetryPath, "error", code), http.StatusSeeOther)
 		return
 	}
 	s.Service.Store.Audit(r.Context(), p.AccountID, "telemetry.consent", map[bool]string{true: "enabled", false: "disabled"}[enable])

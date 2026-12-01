@@ -2,6 +2,7 @@ package httpapp_test
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -83,6 +84,45 @@ func TestTelemetryBannerAndSettings(t *testing.T) {
 	rr = domainPost(t, h, cookie, "/ui/admin/telemetry", url.Values{"_csrf": {csrf}, "consent": {"disable"}, "return": {"//evil.example/"}})
 	if loc := rr.Header().Get("Location"); !strings.HasPrefix(loc, "/?") {
 		t.Fatalf("open redirect: %s", loc)
+	}
+}
+
+// A withdrawal that cannot be saved still stops reporting, and the settings
+// page says it was not saved instead of reporting success.
+func TestTelemetryWithdrawalSaveFailureShown(t *testing.T) {
+	svc, h, root, _ := systemAdminFixture(t)
+	srv, _ := telemetryCollector(t)
+	var fail atomic.Bool
+	zero := 0
+	svc.Telemetry = telemetry.New(telemetry.Options{DataDir: svc.Config.DataDir, Version: "1.0.0", ServerURL: srv.URL, AllowLocalHTTP: true, Difficulty: &zero, Counters: svc.Usage,
+		PersistFault: func(string) error {
+			if fail.Load() {
+				return errors.New("injected failure")
+			}
+			return nil
+		}})
+	svc.Telemetry.Start()
+	t.Cleanup(svc.Telemetry.Stop)
+	cookie, csrf := uiSession(t, svc, root.ID)
+	if rr := domainPost(t, h, cookie, "/ui/admin/telemetry", url.Values{"_csrf": {csrf}, "consent": {"enable"}, "return": {"/"}}); rr.Code != http.StatusSeeOther {
+		t.Fatalf("enable = %d", rr.Code)
+	}
+	fail.Store(true)
+	rr := domainPost(t, h, cookie, "/ui/admin/telemetry", url.Values{"_csrf": {csrf}, "consent": {"disable"}, "return": {"/"}})
+	if loc := rr.Header().Get("Location"); !strings.Contains(loc, "error=withdraw") {
+		t.Fatalf("unsaved withdrawal redirect = %s", loc)
+	}
+	if st := svc.Telemetry.Status(); st.Reporting() || !st.Unsaved {
+		t.Fatalf("status = %+v", st)
+	}
+	page := uiGet(t, h, cookie, "/admin/telemetry?error=withdraw").Body.String()
+	for _, want := range []string{"Disabled — not saved yet", "has not been saved", "nothing more will be sent"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("settings page missing %q", want)
+		}
+	}
+	if strings.Contains(page, "reporting stays off. Check") {
+		t.Error("withdrawal failure shown with the enable-failure message")
 	}
 }
 
