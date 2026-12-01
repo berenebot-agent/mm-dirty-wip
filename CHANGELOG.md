@@ -24,7 +24,7 @@ All notable changes to Mammoth Mail are documented here. This project follows
 - **Two telemetry consent modes.** The banner and the Privacy & Telemetry tab
   now offer **Count my install** (a random install ID, app version and basic
   platform details; no metrics or error counts) or **Share usage metadata** (the
-  existing full set), with **Don't Share Data** as a text link. Existing consent keeps its
+  existing full set), with **Don't share data** as a text link. Existing consent keeps its
   current behaviour. Consent level 1 means install count only; level 2 means usage metadata.
 
 - **Default Reply-To per inbox.** The Identity tab of inbox settings and
