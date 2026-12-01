@@ -1063,5 +1063,7 @@ td.actions>form{display:inline-block}
 .feedback-rule{border:0;border-top:1px solid var(--mm-divider);margin:16px 0}
 #feedback-form textarea{width:100%;box-sizing:border-box}
 .feedback-count{margin:2px 0 8px;text-align:right}
+.feedback-thanks h3{margin:16px 0 6px;font-size:17px;color:var(--mm-ok)}
+.feedback-thanks p{margin:0}
 .feedback-ok{color:var(--mm-ok)}
 .feedback-error{color:var(--mm-danger)}
