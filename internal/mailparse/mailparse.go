@@ -47,6 +47,90 @@ type Parsed struct {
 type Limits struct {
 	MaxDepth int
 	MaxParts int
+	// MaxHeaderLines and MaxHeaderBytes bound the top-level header block,
+	// which the standard library reads in full before any MIME bound applies.
+	MaxHeaderLines int
+	MaxHeaderBytes int
+}
+
+func (l Limits) headerLines() int {
+	if l.MaxHeaderLines > 0 {
+		return l.MaxHeaderLines
+	}
+	return maxHeaderLines
+}
+
+func (l Limits) headerBytes() int {
+	if l.MaxHeaderBytes > 0 {
+		return l.MaxHeaderBytes
+	}
+	return maxHeaderBytes
+}
+
+// headerGuard wraps the message reader and fails the read once the header
+// block (everything before the first blank line) exceeds its line or byte
+// budget. After the blank line it passes bytes through untouched.
+type headerGuard struct {
+	r        io.Reader
+	maxLines int
+	maxBytes int
+	lines    int
+	bytes    int
+	lineLen  int
+	done     bool
+	err      error
+}
+
+func (g *headerGuard) Read(p []byte) (int, error) {
+	if g.err != nil {
+		return 0, g.err
+	}
+	n, err := g.r.Read(p)
+	if g.done {
+		return n, err
+	}
+	for i := 0; i < n; i++ {
+		c := p[i]
+		g.bytes++
+		if g.bytes > g.maxBytes {
+			g.err = errHeaderTooLarge
+			return i, g.err
+		}
+		switch c {
+		case '\n':
+			if g.lineLen == 0 {
+				g.done = true
+				return n, err
+			}
+			g.lines++
+			if g.lines > g.maxLines {
+				g.err = errTooManyHeaderLines
+				return i, g.err
+			}
+			g.lineLen = 0
+		case '\r':
+		default:
+			g.lineLen++
+		}
+	}
+	return n, err
+}
+
+var (
+	errHeaderTooLarge     = errors.New("message header too large")
+	errTooManyHeaderLines = errors.New("too many header lines")
+)
+
+// readMessage reads the header block under the header bounds. The returned
+// errors start with a stable prefix so ingest paths can classify them as
+// permanent.
+func readMessage(r io.Reader, limits Limits) (*mail.Message, error) {
+	g := &headerGuard{r: r, maxLines: limits.headerLines(), maxBytes: limits.headerBytes()}
+	msg, err := mail.ReadMessage(bufio.NewReader(g))
+	if err != nil && g.err != nil {
+		return nil, g.err
+	}
+	return msg, err
 }
 
 func (l Limits) depth() int {
@@ -76,11 +160,12 @@ func ParseFile(path string, limits ...Limits) (Parsed, error) {
 		return Parsed{}, err
 	}
 	defer f.Close()
-	msg, err := mail.ReadMessage(bufio.NewReader(f))
+	lim := resolveLimits(limits)
+	msg, err := readMessage(f, lim)
 	if err != nil {
 		return Parsed{}, err
 	}
-	return parseMessage(msg, resolveLimits(limits))
+	return parseMessage(msg, lim)
 }
 
 // ParseBytes parses an in-memory RFC5322 message. It is the byte-slice analogue of
@@ -88,11 +173,12 @@ func ParseFile(path string, limits ...Limits) (Parsed, error) {
 // example classifying one remote arrival that was fetched to a bounded buffer)
 // rather than a file on disk.
 func ParseBytes(raw []byte, limits ...Limits) (Parsed, error) {
-	msg, err := mail.ReadMessage(bufio.NewReader(bytes.NewReader(raw)))
+	lim := resolveLimits(limits)
+	msg, err := readMessage(bytes.NewReader(raw), lim)
 	if err != nil {
 		return Parsed{}, err
 	}
-	return parseMessage(msg, resolveLimits(limits))
+	return parseMessage(msg, lim)
 }
 func parseMessage(msg *mail.Message, limits Limits) (Parsed, error) {
 	var p Parsed
@@ -174,6 +260,10 @@ func decodeHeader(raw string) string {
 const (
 	maxMIMEDepth = 8
 	maxMIMEParts = 256
+	// Header block bounds: far above real mail (tens of headers, a few KiB)
+	// but small enough that parsing a hostile block stays cheap.
+	maxHeaderLines = 1000
+	maxHeaderBytes = 1 << 20
 )
 
 // partInfo is the shared classification of one leaf MIME part.

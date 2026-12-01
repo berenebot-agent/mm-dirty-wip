@@ -85,6 +85,8 @@ type Config struct {
 	MaxMultipartParts    int
 	MaxMIMEDepth         int
 	MaxMIMEParts         int
+	MaxHeaderLines       int
+	MaxHeaderBytes       int
 	BodyReadTimeout      time.Duration
 	// OutboundHTTPTimeout bounds one outbound provider HTTP request in full:
 	// connect, upload of the (possibly attachment-heavy) body, and the wait for
@@ -193,6 +195,8 @@ func Load() (Config, error) {
 		MaxMultipartParts:       envInt("MAX_MULTIPART_PARTS", 64),
 		MaxMIMEDepth:            envInt("MAX_MIME_DEPTH", 8),
 		MaxMIMEParts:            envInt("MAX_MIME_PARTS", 256),
+		MaxHeaderLines:          envInt("MAX_HEADER_LINES", 1000),
+		MaxHeaderBytes:          envInt("MAX_HEADER_BYTES", 1<<20),
 		BodyReadTimeout:         time.Duration(envInt("BODY_READ_TIMEOUT_SECONDS", 30)) * time.Second,
 		OutboundHTTPTimeout:     time.Duration(envInt("OUTBOUND_HTTP_TIMEOUT_SECONDS", 300)) * time.Second,
 		OutboundConcurrency:     envInt("OUTBOUND_CONCURRENCY", 5),
@@ -223,7 +227,7 @@ func Load() (Config, error) {
 	if cfg.InboundConcurrency < 1 {
 		return Config{}, fmt.Errorf("INBOUND_CONCURRENCY must be at least 1")
 	}
-	if cfg.MaxMultipartParts < 1 || cfg.MaxMIMEDepth < 1 || cfg.MaxMIMEParts < 1 {
+	if cfg.MaxMultipartParts < 1 || cfg.MaxMIMEDepth < 1 || cfg.MaxMIMEParts < 1 || cfg.MaxHeaderLines < 1 || cfg.MaxHeaderBytes < 1 {
 		return Config{}, fmt.Errorf("MIME/multipart limits must be at least 1")
 	}
 	if cfg.OutboundHTTPTimeout <= 0 {

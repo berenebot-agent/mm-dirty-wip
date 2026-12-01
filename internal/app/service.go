@@ -259,7 +259,7 @@ func (s *Service) messagePath() string {
 // mimeLimits returns the configured MIME traversal bounds so operators can tune
 // them rather than relying on package hard-coded defaults.
 func (s *Service) mimeLimits() mailparse.Limits {
-	return mailparse.Limits{MaxDepth: s.Config.MaxMIMEDepth, MaxParts: s.Config.MaxMIMEParts}
+	return mailparse.Limits{MaxDepth: s.Config.MaxMIMEDepth, MaxParts: s.Config.MaxMIMEParts, MaxHeaderLines: s.Config.MaxHeaderLines, MaxHeaderBytes: s.Config.MaxHeaderBytes}
 }
 
 // MaxMultipartParts implements transport.MultipartLimitProvider so inbound

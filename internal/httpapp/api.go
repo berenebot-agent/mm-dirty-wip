@@ -3196,6 +3196,8 @@ func isTerminalInboundError(err error) bool {
 		"empty message",
 		"too many mime parts",
 		"mime nesting too deep",
+		"too many header lines",
+		"message header too large",
 		"invalid envelope json",
 		"multiple raw email parts",
 		"raw email missing",
