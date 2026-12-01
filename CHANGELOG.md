@@ -72,6 +72,9 @@ All notable changes to Mammoth Mail are documented here. This project follows
   moves connector creation and inbox deletion into inbox settings. The mailbox
   view puts Compose and a collapsible folder picker above the messages.
 
+- **Feedback can be sent again.** The thank-you screen appears once per
+  successful send. Reopening Feedback brings up a fresh form.
+
 - **Adding a second OpenClaw connector preserves the first.** Existing default
   connector credentials now move with the default account during promotion.
 

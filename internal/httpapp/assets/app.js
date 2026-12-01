@@ -7690,12 +7690,19 @@ function generateBearerSecret() {
   });
 
   /* The Feedback button lives in the signed-in header and opens the shared
-     feedback dialog, which points users at the project mailbox. It is a plain
-     mailto link, so there is no request to send. */
+     feedback dialog. Reopening after a successful send restores the form. */
   var feedbackOpen = document.getElementById('feedback-open');
   var feedbackDialog = document.getElementById('feedback-dialog');
+  var feedbackForm = document.getElementById('feedback-form');
+  var feedbackThanks;
   if (feedbackOpen && feedbackDialog && typeof feedbackDialog.showModal === 'function') {
-    feedbackOpen.addEventListener('click', function () { feedbackDialog.showModal(); });
+    feedbackOpen.addEventListener('click', function () {
+      if (feedbackThanks) {
+        feedbackThanks.parentNode.replaceChild(feedbackForm, feedbackThanks);
+        feedbackThanks = null;
+      }
+      feedbackDialog.showModal();
+    });
     feedbackDialog.querySelectorAll('[data-close-dialog]').forEach(function (b) {
       b.addEventListener('click', function () { feedbackDialog.close(); });
     });
@@ -7706,7 +7713,6 @@ function generateBearerSecret() {
      submit button is disabled while a request is in flight so a double click
      cannot send twice. First-time sends can take several seconds while the
      server computes its proof of work. */
-  var feedbackForm = document.getElementById('feedback-form');
   if (feedbackForm) {
     var fbStatus = document.getElementById('feedback-status');
     var fbSubmit = document.getElementById('feedback-submit');
@@ -7746,7 +7752,8 @@ function generateBearerSecret() {
       thanks.appendChild(head);
       thanks.appendChild(body);
       thanks.appendChild(done);
-      if (feedbackForm.parentNode) { feedbackForm.parentNode.replaceChild(thanks, feedbackForm); }
+      feedbackForm.parentNode.replaceChild(thanks, feedbackForm);
+      feedbackThanks = thanks;
       if (close.focus) { close.focus(); }
     };
     feedbackForm.addEventListener('submit', function (e) {
@@ -7771,7 +7778,8 @@ function generateBearerSecret() {
         if (r.ok && r.body && r.body.ok) {
           feedbackForm.reset();
           fbCountUpdate();
-          fbThank();
+          fbSay('', '');
+          if (feedbackDialog.open) { fbThank(); }
           return;
         }
         fbSay((r.body && r.body.error) || 'Your feedback could not be sent. Your message is kept so you can try again.', 'error');

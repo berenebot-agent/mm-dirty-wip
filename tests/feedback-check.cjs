@@ -1,9 +1,8 @@
 // Dependency-free check for the Feedback dialog's submit path. Run:
 // node tests/feedback-check.cjs
 //
-// A successful submission must replace the compose form with a short thanks
-// screen instead of leaving the form open and ready to send again; a failure
-// must keep the form and the typed message so it can be retried.
+// A successful submission shows thanks for the current opening of the dialog.
+// Reopening lets the user send again. A failure keeps the typed message.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
@@ -12,7 +11,7 @@ const source = fs.readFileSync('internal/httpapp/assets/app.js', 'utf8');
 // The feedback block is a top-level section of one IIFE that also holds the
 // passkey, dialog and settings modal wiring before and after it. Slice it out
 // on its own comment fence so this check needs no DOM for those neighbours.
-const marker = source.indexOf('/* Submit feedback:');
+const marker = source.indexOf('/* The Feedback button');
 const fence = source.indexOf('/* The Settings modal', marker);
 assert.ok(marker >= 0 && fence > marker, 'feedback block boundaries found');
 const moduleSource = source.slice(marker, fence);
@@ -34,7 +33,6 @@ class Node {
     this.children.push(child);
     return child;
   }
-  reset() { this.value = ''; }
   replaceChild(next, old) {
     const at = this.children.indexOf(old);
     assert.ok(at >= 0, 'replaced node is a child');
@@ -44,36 +42,34 @@ class Node {
   }
   setAttribute(name, value) { this.attributes[name] = String(value); }
   addEventListener(name, fn) { this.handlers[name] = fn; }
+  querySelectorAll() { return []; }
   focus() { this.focused = true; }
-  close() { this.closed = true; this.open = false; }
+  showModal() { this.open = true; }
+  close() { this.open = false; }
 }
 
-async function run(response) {
+function run(response) {
   const form = new Node('FORM');
   form.action = '/ui/feedback';
   const status = new Node('P');
   const submit = new Node('BUTTON');
   const message = new Node('TEXTAREA');
   message.value = 'It broke';
+  form.reset = () => { message.value = ''; };
   const counter = new Node('P');
-  const type = new Node('SELECT');
-  const subject = new Node('INPUT');
-  const reply = new Node('INPUT');
-  const context = new Node('INPUT');
+  const open = new Node('BUTTON');
+  const dialog = new Node('DIALOG');
   const byId = {
+    'feedback-open': open,
+    'feedback-dialog': dialog,
     'feedback-form': form,
     'feedback-status': status,
     'feedback-submit': submit,
     'feedback-message': message,
-    'feedback-count': counter,
-    'feedback-type': type,
-    'feedback-subject': subject,
-    'feedback-reply': reply,
-    'feedback-context': context
+    'feedback-count': counter
   };
   const body = new Node('DIV');
   body.appendChild(form);
-  const dialog = new Node('DIALOG');
   let sent = 0;
   const ctx = {
     document: {
@@ -94,16 +90,22 @@ async function run(response) {
   };
   vm.runInNewContext(moduleSource, ctx);
   assert.ok(typeof form.handlers.submit === 'function', 'submit handler wired');
-  let prevented = false;
-  form.handlers.submit({ preventDefault() { prevented = true; } });
-  assert.ok(prevented, 'submit is intercepted');
-  assert.equal(sent, 1, 'one request per submit');
-  await new Promise(resolve => setTimeout(resolve, 10));
-  return { form, body, status, submit, dialog };
+  function send() {
+    let prevented = false;
+    const before = sent;
+    form.handlers.submit({ preventDefault() { prevented = true; } });
+    assert.ok(prevented, 'submit is intercepted');
+    assert.equal(sent, before + 1, 'one request per submit');
+    return new Promise(resolve => setImmediate(resolve));
+  }
+  open.handlers.click();
+  assert.ok(dialog.open, 'header button opens the dialog');
+  return { form, body, status, submit, dialog, open, message, counter, send };
 }
 
 (async function () {
-  const ok = await run({ ok: true, body: { ok: true } });
+  const ok = run({ ok: true, body: { ok: true } });
+  await ok.send();
   const thanks = ok.body.children[0];
   assert.notEqual(thanks, ok.form, 'compose form is replaced after a successful send');
   assert.equal(thanks.className, 'feedback-thanks');
@@ -112,9 +114,33 @@ async function run(response) {
   assert.match(text, /Thanks/, 'thanks screen greets the sender');
   assert.doesNotMatch(text, /5000|5,000/, 'thanks screen is not the compose form');
 
-  const failed = await run({ ok: false, body: { error: 'Could not send.' } });
+  thanks.children[2].children[0].handlers.click();
+  assert.equal(ok.dialog.open, false, 'Close dismisses the confirmation');
+  ok.open.handlers.click();
+  assert.ok(ok.dialog.open);
+  assert.equal(ok.body.children[0], ok.form, 'reopening restores the form');
+  assert.equal(ok.message.value, '', 'reopened form has a blank message');
+  assert.equal(ok.counter.textContent, '0 / 5,000');
+  assert.equal(ok.status.textContent, '');
+  ok.message.value = 'A second report';
+  await ok.send();
+  assert.equal(ok.body.children[0].className, 'feedback-thanks', 'the second send also confirms');
+
+  const closed = run({ ok: true, body: { ok: true } });
+  const delivery = closed.send();
+  closed.dialog.close();
+  await delivery;
+  assert.equal(closed.body.children[0], closed.form, 'delivery after closing leaves the form in place');
+  closed.open.handlers.click();
+  assert.equal(closed.message.value, '');
+
+  const failed = run({ ok: false, body: { error: 'Could not send.' } });
+  await failed.send();
+  failed.dialog.close();
+  failed.open.handlers.click();
   assert.equal(failed.body.children[0], failed.form, 'failure keeps the compose form');
   assert.match(failed.status.textContent, /Could not send/);
+  assert.equal(failed.message.value, 'It broke');
   assert.equal(failed.submit.disabled, false, 'submit is usable again after a failure');
 
   process.stdout.write('feedback check: ok\n');
