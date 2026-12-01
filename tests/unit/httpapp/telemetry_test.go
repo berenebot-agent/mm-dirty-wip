@@ -92,6 +92,11 @@ func TestTelemetryBannerAndSettings(t *testing.T) {
 			t.Errorf("settings page missing %q", want)
 		}
 	}
+	for _, summary := range []string{"Reporting details", "Report contents and metrics", "Preview of the next report", "Withdrawing consent and privacy policies"} {
+		if !strings.Contains(page, "<details class=\"telemetry-details\">\n<summary>"+summary+"</summary>") {
+			t.Errorf("settings page missing collapsed section %q", summary)
+		}
+	}
 	if strings.Contains(page, `id="telemetry-banner"`) {
 		t.Error("banner repeated on the telemetry page itself")
 	}

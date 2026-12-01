@@ -82,10 +82,9 @@ explains when the override is active. Explicit feedback still works.
 
 The first report is sent when telemetry is enabled. After that, reports are
 sent every **24 hours** (with up to 10% jitter), plus one when the application
-version changes. The settings tab
-shows a **live preview** of the exact `data` object the next report would
-contain. Building the preview does not contact the collector or create an
-identity.
+version changes. Open **Preview of the next report** in the settings tab to
+see a live preview of the `data` object. Building the preview does not
+contact the collector or create an identity.
 
 ### Common fields
 

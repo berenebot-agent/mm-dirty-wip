@@ -406,6 +406,10 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Changed
 
+- The Privacy & Telemetry tab keeps consent controls visible and groups
+  reporting details, report contents, the payload preview, and privacy policies
+  into collapsible sections.
+
 - **The telemetry consent banner is two buttons and a text link.** The
   **View collected data** link and the dismiss (×) button are gone, so the
   banner carries only **Count my install** and **Share usage metadata**.

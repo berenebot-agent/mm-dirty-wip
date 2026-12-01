@@ -40,37 +40,56 @@ type telemetryPage struct {
 
 const telemetrySettingsBody = settingsShellOpen + `{{if .Notice}}<div class="ok notice" role="status" aria-live="polite">{{.Notice}}</div>{{end}}{{if .Error}}<div class="error">{{.Error}}</div>{{end}}
 <section class="dialog-panel telemetry-panel" role="tabpanel">
-<h3 class="section-head">Privacy &amp; Telemetry</h3>
 {{with .Telemetry}}
+<div class="telemetry-section">
+<h3 class="section-head">Privacy &amp; Telemetry</h3>
+<p>Help improve Mammoth Mail by sharing optional, pseudonymous technical data about this installation. Telemetry is off until an administrator enables it.</p>
+<p><b>Count my install</b> shares basic technical details. <b>Share usage metadata</b> also includes feature and error counts.</p>
+<p>Automatic reports never include message content, email addresses, mailbox names, domains, credentials or personal account information. The collector sees the server's IP address and can link reports from this installation.</p>
 {{if .Unavailable}}<p class="banner warn">Telemetry is unavailable on this installation{{with .Status.Unavailable}}: {{.}}{{end}}. Nothing is sent automatically. The rest of Mammoth Mail is unaffected.</p>{{end}}
-<p>Mammoth Mail is free and open source. You can help improve it by voluntarily sharing limited technical statistics about this installation, feature usage and reliability. Telemetry is optional and off until an administrator turns it on, and you can share just an install count or add usage metadata. Automatic reports never include message content, email addresses, mailbox names, domains, credentials or personal account information.</p>
-<dl class="dialog-usage">
-<dt>Status</dt><dd>{{if .Status.Reporting}}<span class="pill ok">{{if eq .Status.Level 1}}Install count only{{else}}Usage metadata{{end}}</span>{{else if eq .Status.State "enabled"}}<span class="pill amber">Enabled, not reporting</span>{{else if .Status.Unsaved}}<span class="pill amber">Disabled — not saved yet</span>{{else if eq .Status.State "disabled"}}<span class="pill">Disabled</span>{{else if .Status.Renewal}}<span class="pill amber">Disabled — renewed consent needed</span>{{else}}<span class="pill">Disabled — no decision yet</span>{{end}}</dd>
-<dt>Destination</dt><dd><code>{{.Status.Collector}}</code> (QuollCall, operated by HGO Labs)</dd>
-<dt>Frequency</dt><dd>{{.Interval}}. The first report is sent when telemetry is enabled, and one more each time the application version changes.</dd>
-{{with .Status.Deployment}}<dt>Deployment</dt><dd>{{.}}</dd>{{end}}
-<dt>Consent policy</dt><dd>Version {{.Status.PolicyVersion}}</dd>
-</dl>
 {{if .Status.Unsaved}}<p class="banner warn"><b>Your choice to disable telemetry has not been saved.</b> Reporting stopped immediately and nothing more is being sent. Mammoth Mail removed the stored consent where it could and retries saving the choice every minute and at shutdown. Make the data directory writable. If the server restarts before the choice is saved, check this page and disable telemetry again.</p>{{end}}
-{{if .Status.Held}}<p class="banner warn"><b>Reporting is held off.</b> Telemetry was enabled, but the consent file in the data directory could not be updated when the server started, so a later choice to disable it could not be saved either. Nothing is sent. Make the data directory writable, then choose Enable telemetry again.</p>{{end}}
+{{if .Status.Held}}<p class="banner warn"><b>Reporting is held off.</b> Telemetry was enabled, but the consent file in the data directory could not be updated when the server started, so a later choice to disable it could not be saved either. Nothing is sent. Make the data directory writable, then choose a sharing option again.</p>{{end}}
 {{if .Status.Renewal}}<p class="banner warn">The data collected has changed since telemetry was enabled, so reporting has stopped until you review the payload below and enable it again.</p>{{end}}
 {{if .Status.DoNotTrack}}<p class="banner warn"><b>DO_NOT_TRACK is set</b> in this server's environment. Automatic reporting is off regardless of the choice below. Remove the variable and restart to let this setting take effect. Explicit feedback still works.</p>{{end}}
+<p class="telemetry-status">Status {{if .Status.Reporting}}<span class="pill ok">{{if eq .Status.Level 1}}Install count only{{else}}Usage metadata{{end}}</span>{{else if eq .Status.State "enabled"}}<span class="pill amber">Enabled, not reporting</span>{{else if .Status.Unsaved}}<span class="pill amber">Disabled — not saved yet</span>{{else if eq .Status.State "disabled"}}<span class="pill">Disabled</span>{{else if .Status.Renewal}}<span class="pill amber">Disabled — renewed consent needed</span>{{else}}<span class="pill">Disabled — no decision yet</span>{{end}}</p>
 <div class="dialog-actions telemetry-actions">
 <form method="post" action="/ui/admin/telemetry"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="consent" value="count"><input type="hidden" name="return" value="` + telemetryPath + `"><button type="submit"{{if and (eq .Status.Level 1) (not .Status.Held)}} disabled{{end}}>Count my install</button></form>
 <form method="post" action="/ui/admin/telemetry"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="consent" value="metadata"><input type="hidden" name="return" value="` + telemetryPath + `"><button type="submit"{{if and (eq .Status.Level 2) (not .Status.Held)}} disabled{{end}}>Share usage metadata</button></form>
 <form method="post" action="/ui/admin/telemetry"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="consent" value="disable"><input type="hidden" name="return" value="` + telemetryPath + `"><button type="submit" class="secondary"{{if and (eq .Status.State "disabled") (not .Status.Unsaved)}} disabled{{end}}>{{if eq .Status.State "enabled"}}Disable telemetry{{else}}Keep disabled{{end}}</button></form>
 </div>
+<details class="telemetry-details">
+<summary>Reporting details</summary>
+<dl class="dialog-usage">
+<dt>Destination</dt><dd><code>{{.Status.Collector}}</code> (QuollCall, operated by HGO Labs)</dd>
+<dt>Frequency</dt><dd>{{.Interval}}. The first report is sent when telemetry is enabled, and one more each time the application version changes.</dd>
+{{with .Status.Version}}<dt>Application version</dt><dd><code>{{.}}</code></dd>{{end}}
+{{with .Status.Deployment}}<dt>Deployment</dt><dd>{{.}}</dd>{{end}}
+<dt>Consent policy</dt><dd>Version {{.Status.PolicyVersion}}</dd>
+</dl>
+</details>
+</div>
+<div class="telemetry-section">
+<h3 class="section-head">What is sent</h3>
+<details class="telemetry-details">
+<summary>Report contents and metrics</summary>
 <h4>Sent with every report</h4>
-<p class="muted">Product (<code>mammoth-mail</code>), version{{with .Status.Version}} (<code>{{.}}</code>){{end}}, consent level and policy version, deployment method (when known), OS, CPU architecture, uptime and a session ID that changes on restart.</p>
-<p class="muted">Each report also includes a timestamp, random submission ID, proof of work, signature and <b>persistent pseudonymous install ID</b> (a public key stored in the data directory). The collector can link reports from the same installation and sees the server's IP address.</p>
+<p class="muted">Consent level and policy version, environment (<code>self-hosted</code>), deployment method (when known), OS, CPU architecture, uptime and a session ID that changes on restart.</p>
+<h4>Envelope added at transmission</h4>
+<p class="muted">Product (<code>mammoth-mail</code>), version, timestamp, random submission ID, proof of work, signature and a <b>persistent pseudonymous install ID</b> (a public key stored in the data directory).</p>
 <h4>Application metrics</h4>
+<p class="muted small">Only usage metadata reports include these installation-wide counts. Gauges are read from configuration at report time. Process counters are kept in memory and reset on restart. The first report after enabling can include activity since the server started. Error counters carry a fixed category and omit the error message.</p>
 <div class="table-wrap"><table class="dense"><thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead><tbody>{{range .Catalog}}<tr><td><code>{{.Name}}</code></td><td>{{.Kind}}</td><td>{{.Description}}</td></tr>{{end}}</tbody></table></div>
-<p class="muted small">Gauges are counts read from the configuration tables at report time. Process counters start at zero when the server starts and are never stored. They count from server start whatever the telemetry choice, so the first report after enabling can include activity from before you enabled it; nothing is sent before that. Error counters carry a fixed category, never an error message.</p>
-<h4>Preview of the next report</h4>
-{{if .Preview}}<p class="muted small">Exactly the <code>data</code> object that would be sent now. Building it does not contact the collector or create an identity. The session identifier is shown as zeros; the envelope fields above are added only at transmission.</p><div class="secret"><pre class="telemetry-preview">{{.Preview}}</pre></div>{{else}}<p class="muted">No preview is available.</p>{{end}}
-<h4>Withdrawing consent</h4>
+</details>
+<details class="telemetry-details">
+<summary>Preview of the next report</summary>
+{{if .Preview}}<p class="muted small">This is the <code>data</code> object for your saved sharing level. With no saved sharing level, the preview shows usage metadata. The preview uses zeros for the session ID. Building it does not contact the collector or create an identity.</p><pre class="telemetry-preview" tabindex="0" role="region" aria-label="Report payload">{{.Preview}}</pre>{{else}}<p class="muted">No preview is available.</p>{{end}}
+</details>
+<details class="telemetry-details">
+<summary>Withdrawing consent and privacy policies</summary>
 <p class="muted">Disabling telemetry takes effect immediately: it is saved, any report in progress is cancelled where possible, and no further automatic reports are sent. A report the collector already received cannot be recalled; submitted data expires under the collector's retention policy. Remote deletion is not offered. Feedback you send from the Feedback button is separate and works whether telemetry is on or off.</p>
 <p><a href="{{.PrivacyURL}}" target="_blank" rel="noopener noreferrer">Mammoth Mail telemetry and privacy</a> · <a href="{{.PolicyURL}}" target="_blank" rel="noopener noreferrer">QuollCall privacy and retention</a></p>
+</details>
+</div>
 {{end}}
 </section>` + settingsShellClose
 
