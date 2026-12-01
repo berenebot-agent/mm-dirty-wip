@@ -3,7 +3,7 @@
 Mammoth Mail can send **optional** technical statistics about an installation,
 and lets signed-in users send feedback from inside the app. Both use
 [QuollCall](https://github.com/dellarb/quollcall), a small open-source collector
-operated by HGO Labs at **`https://quollcall.hgolabs.com`**.
+operated by HGO Labs at **`https://telemetry.hgolabs.com`**.
 
 Telemetry tells us how many installations exist, which versions and platforms
 they run, roughly how much the main features are used, and how often key

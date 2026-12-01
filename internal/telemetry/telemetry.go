@@ -32,7 +32,7 @@ const (
 	// Product is the QuollCall product slug for Mammoth Mail.
 	Product = "mammoth-mail"
 	// CollectorURL is configured explicitly rather than relying on an SDK default.
-	CollectorURL = "https://quollcall.hgolabs.com"
+	CollectorURL = "https://telemetry.hgolabs.com"
 	// PolicyVersion is the consent policy the documented payload belongs to.
 	// Raise it whenever the automatic payload materially expands: stored
 	// consent for an older policy then stops reporting and asks again.
