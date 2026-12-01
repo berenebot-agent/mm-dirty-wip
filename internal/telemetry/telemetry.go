@@ -41,10 +41,10 @@ const (
 	ConsentLevel = LevelMetadata
 	// LevelMetadata reports the install identity plus the documented
 	// application metrics and error counters.
-	LevelMetadata = 1
+	LevelMetadata = 2
 	// LevelCount reports only that an installation exists: no metrics and no
 	// error counters. It is narrower than LevelMetadata, so it needs no policy bump.
-	LevelCount = 2
+	LevelCount = 1
 	// DefaultInterval is the automatic reporting interval.
 	DefaultInterval = 24 * time.Hour
 	// DefaultRetryInterval is how often an unsaved withdrawal is saved again.
@@ -123,6 +123,7 @@ type Manager struct {
 
 type storedConsent struct {
 	State         State     `json:"state"`
+	LevelFormat   int       `json:"level_format,omitempty"`
 	Level         int       `json:"level,omitempty"` // 0 on files written before levels: LevelMetadata
 	PolicyVersion int       `json:"policy_version"`
 	DecidedAt     time.Time `json:"decided_at"`
@@ -226,6 +227,14 @@ func (m *Manager) load() storedConsent {
 	if json.Unmarshal(raw, &c) != nil || (c.State != Enabled && c.State != Disabled) {
 		m.log.Warn("telemetry consent malformed; treating as undecided")
 		return storedConsent{State: Undecided}
+	}
+	if c.State == Enabled && c.LevelFormat == 0 {
+		if c.Level == 2 {
+			c.Level = LevelCount
+		} else {
+			c.Level = LevelMetadata
+		}
+		c.LevelFormat = 1
 	}
 	return c
 }
@@ -398,7 +407,7 @@ func (m *Manager) SetLevel(level int) error {
 	defer m.opMu.Unlock()
 	c := storedConsent{State: Disabled, DecidedAt: time.Now().UTC()}
 	if enabled {
-		c = storedConsent{State: Enabled, Level: level, PolicyVersion: m.opts.PolicyVersion, DecidedAt: c.DecidedAt}
+		c = storedConsent{State: Enabled, LevelFormat: 1, Level: level, PolicyVersion: m.opts.PolicyVersion, DecidedAt: c.DecidedAt}
 	}
 	if !enabled {
 		// Withdraw before the write so a failed write still stops reporting.
