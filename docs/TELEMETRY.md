@@ -199,11 +199,11 @@ first submission can take a little longer while that proof is computed.
 Feedback is a separate explicit action. It works whether telemetry is enabled
 or disabled, **does not enable telemetry**, and attaches no usage statistics,
 logs, files or configuration. It requires a signed-in session and CSRF token
-and is limited to 5 submissions per user per hour. A successful send replaces
-the form with a short thanks screen, so a finished submission never leaves the
-compose form open. If delivery cannot be confirmed (for example the connection
-drops), the form keeps your message and warns that it may already have been
-received before you send it again.
+and is limited to 5 submissions per user per hour. A successful send shows a
+short thank-you screen for the current opening of the dialog. Reopen **Feedback**
+to fill out a fresh form. If delivery cannot be confirmed (for example, the
+connection drops), the form keeps your message and warns that it may already
+have been received before you send it again.
 
 ## Retention
 
