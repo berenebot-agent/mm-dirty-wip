@@ -21,7 +21,7 @@ All notable changes to Mammoth Mail are documented here. This project follows
 - **Two telemetry consent modes.** The banner and the Privacy & Telemetry tab
   now offer **Count my install** (a random install ID, app version and basic
   platform details; no metrics or error counts) or **Share usage metadata** (the
-  existing full set), with **Keep Data Sharing Disabled** as a text link. Existing consent keeps its
+  existing full set), with **Don't Share Data** as a text link. Existing consent keeps its
   current behaviour.
 
 - **Default Reply-To per inbox.** The Identity tab of inbox settings and
@@ -399,6 +399,14 @@ All notable changes to Mammoth Mail are documented here. This project follows
   still returns 409. See **D155** and `docs/API.md` §9.
 
 ### Changed
+
+- **The telemetry consent banner is two buttons and a text link.** The
+  **View collected data** link and the dismiss (×) button are gone, so the
+  banner carries only **Count my install** and **Share usage metadata**.
+  **Don't Share Data** is the text link and now sits to the left of
+  the banner text. The payload preview and full disclosure remain on
+  **Settings → Privacy & Telemetry**, and an unanswered banner still keeps
+  telemetry off.
 
 - **The Feedback dialog sends once and then confirms.** The dialog's
   **Open email** and **Open GitHub** button row is gone; both targets are the

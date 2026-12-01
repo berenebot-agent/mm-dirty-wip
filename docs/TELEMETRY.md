@@ -27,9 +27,11 @@ installation is in one of three states:
   banner and the **Settings → Privacy & Telemetry** tab, and only they can change
   the choice. Account admins, mailbox users and API keys cannot.
 - The banner offers two buttons, with no wizard: **Count my install** and
-  **Share usage metadata**. **Keep Data Sharing Disabled** is a text link, and
-  **View collected data** is a link too. Closing it without choosing
-  leaves telemetry off and hides it for that browser session.
+  **Share usage metadata**. **Don't Share Data** is a text link placed
+  to the left of the banner text. The banner has no dismiss button and no
+  collected-data link: the payload preview and the full disclosure live on
+  **Settings → Privacy & Telemetry**, and leaving the banner unanswered keeps
+  telemetry off.
 - The decision is stored in `<DATA_DIR>/telemetry-consent.json`, so it survives
   restarts, browser changes and ordinary upgrades.
 - If a release **materially expands** what is collected, it raises the consent

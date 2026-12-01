@@ -10,10 +10,10 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync('internal/httpapp/assets/app.js', 'utf8');
 // The feedback block is a top-level section of one IIFE that also holds the
-// passkey, dialog and telemetry-banner wiring before and after it. Slice it out
+// passkey, dialog and settings modal wiring before and after it. Slice it out
 // on its own comment fence so this check needs no DOM for those neighbours.
 const marker = source.indexOf('/* Submit feedback:');
-const fence = source.indexOf('/* The telemetry consent banner', marker);
+const fence = source.indexOf('/* The Settings modal', marker);
 assert.ok(marker >= 0 && fence > marker, 'feedback block boundaries found');
 const moduleSource = source.slice(marker, fence);
 assert.ok(moduleSource.includes('fbThank'), 'feedback block slice is complete');
