@@ -49,6 +49,7 @@ jobs:
         working-directory: plugins/openclaw/openclaw-plugin
         run: |
           npm ci
+          npm run setup:sdk
           npm run build
           npm test
 

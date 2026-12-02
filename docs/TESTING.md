@@ -192,13 +192,15 @@ as the `ci-logs` artifact with `if: always()`, so a failed run's full log is
 downloadable without re-running.
 
 CI, release and development-image publish gates also install the locked
-OpenClaw plugin dependencies, compile the TypeScript and run its Node tests.
+OpenClaw plugin dependencies, link the SDK from a separately installed pinned
+OpenClaw host, compile the TypeScript and run its Node tests. CI audits the
+plugin's production dependencies before linking the host SDK.
 Run the same checks from the repository root in Docker (Node 24):
 
 ```bash
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$PWD:/src" -w /src/plugins/openclaw/openclaw-plugin \
-  node:24-bookworm sh -ec 'npm ci && npm run build && npm test'
+  node:24-bookworm sh -ec 'npm ci && npm audit --omit=dev --audit-level=high && npm run setup:sdk && npm run build && npm test'
 ```
 
 These plugin checks are separate from `tests/run.sh`. Its `js` tier checks
