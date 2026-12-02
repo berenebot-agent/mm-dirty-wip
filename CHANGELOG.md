@@ -406,6 +406,10 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Changed
 
+- **OpenClaw connector builds use a separate host SDK.** The connector lockfile
+  drops the full OpenClaw dependency tree. CI still builds and tests against a
+  pinned OpenClaw host. Source builds now run `npm run setup:sdk` before compiling.
+
 - The Privacy & Telemetry tab keeps consent controls visible and groups
   reporting details, report contents, the payload preview, and privacy policies
   into collapsible sections.

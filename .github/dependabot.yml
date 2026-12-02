@@ -12,8 +12,6 @@ updates:
     directory: /plugins/openclaw/openclaw-plugin
     schedule:
       interval: weekly
-    # The dev tree carries accepted advisories inside npm's bundled
-    # dependencies (D163); keep its PR noise out of the security queue.
     open-pull-requests-limit: 3
     groups:
       plugin:

@@ -6704,6 +6704,8 @@ old handoff headers, passphrase keys and old receiver manifest URL remain.
 
 ## D163 — npm's bundled dev dependencies are an accepted risk, not overrides (2026-11-03)
 
+**Superseded by D167 for the connector lockfile.**
+
 **Updated 2026-11-24:** `npm` 12.2.3 — now pinned — bundles `undici` 6.29.1,
 which clears the undici advisories this entry was written around (alerts #28,
 #34, #36, #38). One advisory remains under the same mechanism: `minimatch`
@@ -6853,3 +6855,17 @@ The local test runner uses Go's structured testing events to record individual
 results, assertions, and unfinished tests beside the complete engine output.
 The runner prints a concise summary and retains artifacts for inspection without
 re-execution. Runs are pruned only on explicit request.
+
+## D167 — Build the connector against a separate OpenClaw host (2026-12-02)
+
+The connector keeps OpenClaw as an optional runtime peer supplied by the host.
+During source builds and tests, `npm run setup:sdk` links the SDK to a separately
+installed OpenClaw package. CI pins that host version and uses its real SDK.
+The host manifest carries forward the existing npm overrides. Source builds
+can also link an existing host. The connector lockfile contains the plugin's
+own build tools, test dependencies and WebSocket client.
+
+Dependabot tracks the dependencies in the connector lockfile. The production
+CI audit checks the plugin's own production dependencies. OpenClaw and its
+bundled npm dependencies need security updates in the build and host
+environments.
