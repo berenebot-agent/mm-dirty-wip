@@ -6863,7 +6863,8 @@ During source builds and tests, `npm run setup:sdk` links the SDK to a separatel
 installed OpenClaw package. CI pins that host version and uses its real SDK.
 The host manifest carries forward the existing npm overrides. Source builds
 can also link an existing host. The connector lockfile contains the plugin's
-own build tools, test dependencies and WebSocket client.
+build tools and test dependencies. The relay uses Node's built-in WebSocket
+client at runtime.
 
 Dependabot tracks the dependencies in the connector lockfile. The production
 CI audit checks the plugin's own production dependencies. OpenClaw and its

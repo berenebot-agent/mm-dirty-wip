@@ -410,6 +410,9 @@ All notable changes to Mammoth Mail are documented here. This project follows
   drops the full OpenClaw dependency tree. CI still builds and tests against a
   pinned OpenClaw host. Source builds now run `npm run setup:sdk` before compiling.
 
+- The OpenClaw connector uses Node's built-in WebSocket client for relay
+  connections, removing its direct npm runtime dependency.
+
 - The Privacy & Telemetry tab keeps consent controls visible and groups
   reporting details, report contents, the payload preview, and privacy policies
   into collapsible sections.

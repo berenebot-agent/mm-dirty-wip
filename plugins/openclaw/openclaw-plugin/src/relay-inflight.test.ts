@@ -3,17 +3,10 @@ import assert from "node:assert/strict";
 import { MammothMailRelay, type RelaySocket } from "../src/relay.js";
 import type { MammothMailInboundEvent } from "../src/types.js";
 
-class FakeSocket implements RelaySocket {
+class FakeSocket extends EventTarget implements RelaySocket {
   readyState = 0;
+  binaryType: WebSocket["binaryType"] = "arraybuffer";
   sent: string[] = [];
-  private handlers = new Map<string, Array<(...args: any[]) => void>>();
-
-  on(event: "open" | "message" | "close" | "error", listener: (...args: any[]) => void): unknown {
-    const list = this.handlers.get(event) ?? [];
-    list.push(listener);
-    this.handlers.set(event, list);
-    return this;
-  }
 
   send(data: string): void {
     if (this.readyState !== 1) {
@@ -29,31 +22,25 @@ class FakeSocket implements RelaySocket {
       return;
     }
     this.readyState = 3;
-    this.emit("close");
+    this.dispatchEvent(new Event("close"));
   }
 
   open(): void {
     this.readyState = 1;
-    this.emit("open");
+    this.dispatchEvent(new Event("open"));
   }
 
   serverClose(): void {
     this.readyState = 3;
-    this.emit("close");
+    this.dispatchEvent(new Event("close"));
   }
 
   receive(frame: unknown): void {
-    this.emit("message", Buffer.from(JSON.stringify(frame)));
+    this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(frame) }));
   }
 
   frames(): Array<Record<string, any>> {
     return this.sent.map((value) => JSON.parse(value) as Record<string, any>);
-  }
-
-  private emit(event: string, ...args: any[]): void {
-    for (const listener of this.handlers.get(event) ?? []) {
-      listener(...args);
-    }
   }
 }
 

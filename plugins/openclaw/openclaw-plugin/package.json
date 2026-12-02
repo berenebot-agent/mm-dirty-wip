@@ -19,12 +19,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test dist/**/*.test.js"
   },
-  "dependencies": {
-    "ws": "8.23.0"
-  },
   "devDependencies": {
     "@types/node": "^26.6.6",
-    "@types/ws": "^8.18.1",
     "ajv": "8.20.0",
     "typescript": "^7.0.2"
   },
