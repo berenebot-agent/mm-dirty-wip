@@ -65,7 +65,7 @@ Mammoth Mail supports multiple receiving methods, giving you the flexibility to 
 
 For outbound email, bring your own Mailgun, Brevo, Resend, SMTP relay, or direct sending configuration.
 
-See the [email providers guide](docs/EMAIL_PROVIDERS.md).
+See the [email providers guide](docs/EMAIL-PROVIDERS.md).
 
 ## Quickstart
 
@@ -140,30 +140,26 @@ for deliberate provider limits, including remote body availability and deletion.
 
 ## Documentation
 
-| Guide | Covers |
+| Guide | What's covered |
 | --- | --- |
-| [Email providers](docs/EMAIL_PROVIDERS.md) | Inbound, outbound and standalone mailbox configuration |
-| [Agent connectors](docs/CONNECTORS.md) | Hermes, OpenClaw, webhooks and API integration |
-| [Self-hosting](docs/SELFHOSTING.md) | Deployment, TLS, backups, security and upgrades |
-| [Remote MX](docs/REMOTE_MX.md) | Tusk MX, Dial MX and separate receivers |
-| [API](docs/API.md) | Endpoints, permissions, drafts and events |
-| [Telemetry and privacy](docs/TELEMETRY.md) | Optional installation telemetry, the in-app feedback form and what each sends |
-| [Decisions](docs/DECISIONS.md) | Architecture decisions and their rationale (maintainers) |
+| [Email providers](docs/EMAIL-PROVIDERS.md) | Connect, receive and send email |
+| [Agent connectors](docs/CONNECTORS.md) | Hermes, OpenClaw, API keys and webhooks |
+| [Self-hosting](docs/SELFHOSTING.md) | Deployment, backups and upgrades |
+| [Remote MX](docs/REMOTE-MX.md) | Running separate SMTP receivers |
+| [API](docs/API.md) | Endpoints, permissions and integration |
+| [Telemetry & privacy](docs/TELEMETRY.md) | What you can choose to share |
 
 ## Telemetry and feedback
 
-Mammoth Mail can share limited, installation-wide technical statistics to help
-improve it. This is **off until the system administrator opts in** from the
-banner or **Settings → Privacy & Telemetry**. It never includes message content,
-addresses, credentials or account details. `DO_NOT_TRACK=1` forces it off. The
-in-app **Feedback** form is a separate explicit action. See
-[Telemetry and privacy](docs/TELEMETRY.md) for every field sent.
+Automatic telemetry is **off by default**. Choose to share basic installation information, aggregate usage statistics, or nothing at all. All features remain available regardless of your choice. Automatic reports contain no email content, addresses, credentials or account details. Set `DO_NOT_TRACK=1` to keep automatic telemetry off. You can also send feedback from inside the app, whether or not telemetry is enabled. See [Telemetry & privacy](docs/TELEMETRY.md) for details.
 
 ## Contributing
 
 Mammoth Mail is open source. Contributions, bug reports and documentation improvements are welcome.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines and [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
+
+For developers: [Architecture](docs/maintainers/ARCHITECTURE.md), [Mailbox behaviour](docs/maintainers/MAILBOX-BEHAVIOR.md), [UI design](docs/maintainers/DESIGN.md) and [Development decisions](docs/maintainers/DECISIONS.md).
 
 ### Testing
 

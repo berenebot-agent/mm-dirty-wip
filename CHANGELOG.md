@@ -462,7 +462,7 @@ All notable changes to Mammoth Mail are documented here. This project follows
   tablets get stacked inbox and activity rows, two-line mail rows and dialogs
   that no longer clip; the settings side-nav active item is readable again.
   Button labels are sentence case. No routes, forms or API behaviour changed.
-  Conventions are in `docs/DESIGN.md`.
+  Conventions are in `docs/maintainers/DESIGN.md`.
 
 - **The draft-delete prompt says the deletion is permanent.** Deleting a draft
   from the Drafts list removes the draft and its attachments immediately — there
@@ -570,7 +570,7 @@ All notable changes to Mammoth Mail are documented here. This project follows
   `folder:<id>` label must scope the folder with `folder=` instead; clients
   that read system classifications out of `label_ids` must read `folder_id`.
   This supersedes the unreleased label-first contract; the final model is
-  recorded as **D151** in `docs/DECISIONS.md` and documented in
+  recorded as **D151** in `docs/maintainers/DECISIONS.md` and documented in
   `docs/API.md` §3b.
 
 - Capability discovery is one surface: the inbox. `GET /v1/inboxes/{id}` now

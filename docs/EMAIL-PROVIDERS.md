@@ -1,6 +1,6 @@
 # Email providers
 
-Mammoth Mail supports a wide range of options for receiving and sending email, or connecting an existing mailbox. Select a provider to jump to its setup.
+Mammoth Mail can receive and send email for your own domain, or connect to an existing mailbox. Choose a provider below for setup instructions.
 
 | | Providers |
 | --- | --- |
@@ -20,7 +20,7 @@ Configure receiving under **Domains → Receiving**, sending under **Domains →
 
 Domains can inherit their parent's sending and receiving settings. Provider credentials are encrypted using `APP_ENCRYPTION_KEY`.
 
-For separate SMTP receivers you operate yourself, see [Remote SMTP receiving](REMOTE_MX.md) — including the [proxy requirements for the receiver session](REMOTE_MX.md#reverse-proxies-in-front-of-the-receiver).
+For separate SMTP receivers you operate yourself, see [Remote SMTP receiving](REMOTE-MX.md) — including the [proxy requirements for the receiver session](REMOTE-MX.md#reverse-proxies-in-front-of-the-receiver).
 
 ## Inbound: Direct MX
 
@@ -36,11 +36,11 @@ You also need the correct **public DNS records**:
 2. Set your domain's **MX** record to that hostname, not an IP address. Use the hostname shown in the Mammoth Mail receiving setup.
 3. Configure **SPF** and other sender-authentication records separately if you also send mail from this domain.
 
-In Mammoth Mail, open **Domains → Receiving**, select **Direct MX**, and save for each domain that should receive mail. The system administrator can adjust the receiver's shared SMTP settings in that Direct MX panel; all Direct MX domains use the same receiver. Opening the port or publishing DNS records alone does not enable the receiver for a domain. For a receiver you run separately, use [Remote MX](REMOTE_MX.md#remote-mx-one-receiver-for-an-account).
+In Mammoth Mail, open **Domains → Receiving**, select **Direct MX**, and save for each domain that should receive mail. The system administrator can adjust the receiver's shared SMTP settings in that Direct MX panel; all Direct MX domains use the same receiver. Opening the port or publishing DNS records alone does not enable the receiver for a domain. For a receiver you run separately, use [Remote MX](REMOTE-MX.md#remote-mx-one-receiver-for-an-account).
 
 The provider list offers Direct MX before the receiver exists, and saving a domain does not configure the receiver. **A Direct MX domain receives no mail at all until the installation's receiver is configured**, which a system administrator does in that same Direct MX panel. A domain that reads as set up for Direct MX is therefore not necessarily receiving yet.
 
-Direct MX is not needed for Tusk MX or provider-webhook receiving. For a separately operated receiver, configure [Remote MX](REMOTE_MX.md#remote-mx-one-receiver-for-an-account) instead.
+Direct MX is not needed for Tusk MX or provider-webhook receiving. For a separately operated receiver, configure [Remote MX](REMOTE-MX.md#remote-mx-one-receiver-for-an-account) instead.
 
 ## Inbound: Remote MX
 
@@ -55,7 +55,7 @@ MX** instead.
 The receiver's session endpoint speaks **HTTP/2 only** and needs a
 non-buffering reverse proxy in front of it. Both requirements, the failure
 signatures and the `curl --http2` check are in the
-[Remote SMTP receiving guide](REMOTE_MX.md#reverse-proxies-in-front-of-the-receiver).
+[Remote SMTP receiving guide](REMOTE-MX.md#reverse-proxies-in-front-of-the-receiver).
 
 ## Inbound: Tusk MX
 

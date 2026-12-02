@@ -188,13 +188,13 @@ an address independent of any managed domain and is reached through a per-inbox
 remote IMAP/SMTP connector; it is otherwise a first-class mailbox with the same
 folder, label, thread, event and API-key model. The kind is immutable after
 creation. Managed `aliases` apply to domain inboxes only. See the common mailbox
-surface below and [MAILBOX_BEHAVIOR.md](MAILBOX_BEHAVIOR.md).
+surface below and [maintainers/MAILBOX-BEHAVIOR.md](maintainers/MAILBOX-BEHAVIOR.md).
 
 ## 3a. Common mailbox surface
 
 Standalone Google/Gmail inboxes also use this surface (D098). Connect using the
 human wizard with a BYO Google OAuth Web client; see
-[Google/Gmail setup](EMAIL_PROVIDERS.md#google--gmail).
+[Google/Gmail setup](EMAIL-PROVIDERS.md#google--gmail).
 Google list views cache metadata and synchronize through the History API; body
 and attachment reads remain live. A message can occur in several Gmail views
 with the same stable ID, so Mammoth Mail projects one canonical folder from the
@@ -232,7 +232,7 @@ server) alike. Common message, thread, search and folder listings return the sha
   successive passes, so completeness is `partial` only while a folder's backfill
   has not yet reached the bottom (or a pass was interrupted / a folder exceeds
   the 500k-UID snapshot ceiling). A client must not present a `partial` listing
-  as complete. See [MAILBOX_BEHAVIOR.md](MAILBOX_BEHAVIOR.md) §3/§5.
+  as complete. See [maintainers/MAILBOX-BEHAVIOR.md](maintainers/MAILBOX-BEHAVIOR.md) §3/§5.
 - `errors` carries per-inbox failures (`{inbox_id, code, message, retryable}`)
   when an account-wide listing spans several inboxes, so one unreachable mailbox
   does not fail the whole request. Only a stable `code` and a short safe message
@@ -459,7 +459,7 @@ either, and carries the folder's name as a label instead (see
 
 Outlook categories are created, renamed and deleted natively on the provider,
 through the master-category endpoint (see
-[Microsoft / Outlook](EMAIL_PROVIDERS.md#microsoft--outlook)). A rename or a
+[Microsoft / Outlook](EMAIL-PROVIDERS.md#microsoft--outlook)). A rename or a
 delete is applied to the category Graph has, so a client is never told a
 category changed when only a local copy did; deleting a category also removes it
 from every message carrying it. All three operations require
@@ -1569,7 +1569,7 @@ Private MX sessions use bearer authentication; shared Dial MX sessions use
 DNS-backed domain proofs. Recipient resolution and durable ingestion are framed
 session operations, not core HTTP endpoints. Duplicate delivery fingerprints
 return the recorded disposition. For receiver choices and setup, see
-[Remote SMTP receiving](REMOTE_MX.md).
+[Remote SMTP receiving](REMOTE-MX.md).
 
 ### Installation MX receiver (system administrator, session-authenticated)
 
@@ -1691,7 +1691,7 @@ configuration. The legacy `MX_ENABLE`, `MX_RECEIVER_URL`, `DIALMX_CORE_KEY` and
 value in the environment does not change the configured receiver. The only MX
 environment that belongs to a deployment is the **standalone receiver's own
 configuration**, given to the receiver container (see
-[Remote SMTP receiving](REMOTE_MX.md)); the core itself is configured here.
+[Remote SMTP receiving](REMOTE-MX.md)); the core itself is configured here.
 
 Sending and receiving are configured per domain. A domain owns at most one
 optional sending configuration and at most one optional receiving
@@ -1760,7 +1760,7 @@ interface shows:
 `dialmx` carries two services: `"service": "hosted"` (the hosted Tusk MX
 relay, the default) and `"service": "custom"` (a receiver you run yourself,
 shared by many domains — the Dial MX option in
-[Remote SMTP receiving](REMOTE_MX.md)). The picker shows a longer description
+[Remote SMTP receiving](REMOTE-MX.md)). The picker shows a longer description
 for Tusk MX and Remote MX, and Direct MX's own description already names the
 bundled receiver; the name is the same in every case.
 

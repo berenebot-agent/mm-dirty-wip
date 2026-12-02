@@ -1,20 +1,41 @@
-# Telemetry, privacy and feedback
+# Telemetry & privacy
 
-Mammoth Mail can send **optional** technical statistics about an installation,
-and lets signed-in users send feedback from inside the app. Both use
-[QuollCall](https://github.com/dellarb/quollcall), a small open-source collector
-operated by HGO Labs at **`https://telemetry.hgolabs.com`**.
+Mammoth Mail is built for people who want control over their email and infrastructure. That includes deciding whether to share information about their installation with us.
 
-Telemetry tells us how many installations exist, which versions and platforms
-they run, roughly how much the main features are used, and how often key
-operations fail. It describes the **installation**, not the people using it.
-We do not track users or browsers, set cookies or analytics scripts, or collect
-content.
+**Automatic telemetry is off by default and entirely opt-in.** All features remain available regardless of your choice. On a new installation or an upgrade from a version without telemetry, the system administrator can choose whether to participate.
+
+## Choose what you share
+
+| Option | What is shared |
+| --- | --- |
+| **Count my install** | App version, basic platform and installation information, and a randomly generated installation identifier. |
+| **Share usage metadata** | The above, plus installation-wide counts of configured inboxes and connectors, messages sent and synced, and fixed error categories. |
+| **Don't share data** | Automatic telemetry stays off. |
+
+Automatic reports contain no email content, addresses, contacts, mailbox names, domains, credentials or account details. The data describes the installation as a whole, rather than individual users or mailboxes.
+
+You can review the next report and change your choice at any time in **Settings → Privacy & Telemetry**. Declining saves your choice so the banner does not return under the same consent policy. For an installation-wide override, set `DO_NOT_TRACK=1` in the server environment.
+
+## Why offer telemetry?
+
+Knowing which versions and platforms are in use, how features are used and where failures occur helps us prioritise improvements. Even choosing to count your installation helps us understand how many people run Mammoth Mail.
+
+## Feedback
+
+You can also send feedback, feature requests and bug reports from the app. This is a separate, optional action and is available with telemetry turned off. You decide what to write and whether to include a reply email or basic technical context. The form also sends the application version and installation identifier.
+
+## Open to inspection
+
+Mammoth Mail and its telemetry collector, [QuollCall](https://github.com/dellarb/quollcall), are open source. The service is operated by HGO Labs at `https://telemetry.hgolabs.com`. Reports use a persistent, randomly generated installation identifier rather than an account identity. See the [QuollCall privacy policy](https://github.com/dellarb/quollcall/blob/main/docs/privacy.md) for retention and data handling.
+
+---
+
+## Technical reference
 
 ## Consent
 
 Telemetry is **off until an installation administrator turns it on.** The
-installation is in one of three states:
+installation has the following consent states:
 
 | State | Behaviour |
 | --- | --- |
@@ -26,12 +47,7 @@ installation is in one of three states:
 - Only the **system administrator** (the installation-level role) sees the
   banner and the **Settings → Privacy & Telemetry** tab, and only they can change
   the choice. Account admins, mailbox users and API keys cannot.
-- The banner offers two buttons, with no wizard: **Count my install** and
-  **Share usage metadata**. **Don't Share Data** is a text link placed
-  immediately before those buttons in the upper-right action group. The banner has no dismiss button and no
-  collected-data link: the payload preview and the full disclosure live on
-  **Settings → Privacy & Telemetry**, and leaving the banner unanswered keeps
-  telemetry off.
+- The banner offers **Count my install**, **Share usage metadata** and **Don't Share Data**. The settings tab includes the report preview and full disclosure. Leaving the banner unanswered keeps telemetry off.
 - The decision is stored in `<DATA_DIR>/telemetry-consent.json`, so it survives
   restarts, browser changes and ordinary upgrades.
 - If a release **materially expands** what is collected, it raises the consent
@@ -176,7 +192,7 @@ Keep the directory on upgrades and moves. To reset the identity deliberately
 (or after cloning an installation), stop Mammoth Mail and delete that directory.
 Deleting it does not remove data already held by the collector.
 
-## Feedback
+## Feedback submission details
 
 The **Feedback** button in the header opens a dialog that points at the project
 mailbox and repository as links in its text, with a **Submit feedback** form

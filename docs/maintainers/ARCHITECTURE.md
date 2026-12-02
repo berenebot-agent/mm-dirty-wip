@@ -27,7 +27,7 @@ Incoming mail                         Existing mailboxes
 
 Direct MX can use the SMTP receiver included with Mammoth Mail. Tusk MX receives SMTP on a hosted receiver while Mammoth Mail connects outbound to it over encrypted HTTP/2. Other providers deliver through authenticated webhooks. Connected mailboxes remain hosted by their original providers: Mammoth Mail indexes metadata and retrieves bodies when required.
 
-The standard deployment uses one application container. A separate SMTP receiver is optional for more advanced deployments. The optional dedicated receiver HTTP listener runs in the same application process. See [Self-hosting](SELFHOSTING.md) and [Email providers](EMAIL_PROVIDERS.md).
+The standard deployment uses one application container. A separate SMTP receiver is optional for more advanced deployments. The optional dedicated receiver HTTP listener runs in the same application process. See [Self-hosting](../SELFHOSTING.md) and [Email providers](../EMAIL-PROVIDERS.md).
 
 ## 2. Code structure
 
@@ -48,7 +48,7 @@ internal/config/            Runtime configuration
 dialmx/                     Optional standalone SMTP receiver
 ```
 
-Connected providers are implemented under `internal/transport/`. The application layer handles the shared mailbox operations without implementing provider protocols itself. See [Mailbox behavior](MAILBOX_BEHAVIOR.md) for the differences between local and connected mailboxes.
+Connected providers are implemented under `internal/transport/`. The application layer handles the shared mailbox operations without implementing provider protocols itself. See [Mailbox behavior](MAILBOX-BEHAVIOR.md) for the differences between local and connected mailboxes.
 
 ## 3. Incoming email
 
@@ -325,7 +325,7 @@ inbox's remote Sent folder (toggle-able and independently retried; it never
 re-sends, and it owns an independent frozen copy of the raw MIME so a purge of
 the outbound message cannot strand a pending copy). A RemoteDraft handoff is a
 distinct, token-free path handled by the outbox worker — see
-[MAILBOX_BEHAVIOR.md](MAILBOX_BEHAVIOR.md) §3.
+[MAILBOX-BEHAVIOR.md](MAILBOX-BEHAVIOR.md) §3.
 
 Account-wide listings that span the local store and several remote inboxes are
 merged into one globally date-sorted stream by
@@ -348,7 +348,7 @@ The receiver holds no policy snapshot, database access
 or encryption key. Auth failure becomes a durable Spam delivery rather than an
 SMTP rejection. Durable per-recipient receipts (7 days) make sender retries
 idempotent, including after the original message is deleted. See
-[REMOTE_MX.md](REMOTE_MX.md).
+[../REMOTE-MX.md](../REMOTE-MX.md).
 
 ## 9. Authentication
 
@@ -416,7 +416,7 @@ The optional standalone remote mailbox uses the approved IMAP client
 `github.com/emersion/go-imap/v2` and MIME primitives
 `github.com/emersion/go-message` (decision `D097`); both are confined to
 `internal/transport/imap`. Attribution is in
-[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+[THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).
 
 ## 12. Resource behaviour
 
