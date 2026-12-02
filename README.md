@@ -165,6 +165,13 @@ Mammoth Mail is open source. Contributions, bug reports and documentation improv
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines and [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
 
+### Testing
+
+Run the default checks with `bash ./tests/run.sh`. On failure, open
+`tests/logs/latest/failures.txt` first and inspect that run's saved logs.
+Use `--last` to reprint its summary and `--full TEST` to read one test's
+detail. See [Testing](docs/TESTING.md) for tiers and filters.
+
 ## License
 
 Mammoth Mail is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**.

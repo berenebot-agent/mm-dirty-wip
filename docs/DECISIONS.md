@@ -6846,3 +6846,10 @@ per-message list.
 
 **Deferred:** defaulting a reply's To from the source message's Reply-To, and
 per-alias default Reply-To.
+
+## D166 — Store test diagnostics with each run (2026-12-02)
+
+The local test runner uses Go's structured testing events to record individual
+results, assertions, and unfinished tests beside the complete engine output.
+The runner prints a concise summary and retains artifacts for inspection without
+re-execution. Runs are pruned only on explicit request.

@@ -125,6 +125,11 @@ fi
 # A container without a TTY/terminal shouldn't try to allocate one
 TTY_FLAG=""
 if [ -t 1 ]; then TTY_FLAG="-it"; fi
+CONTAINER_FLAGS=()
+# The unified test runner uses a cidfile to stop containers if its deadline fires.
+if [ -n "${MAIL_GO_CIDFILE:-}" ]; then
+    CONTAINER_FLAGS+=(--cidfile "$MAIL_GO_CIDFILE")
+fi
 
 # Build/test parallelism follows the host core count (or MAIL_GO_PARALLEL).
 #
@@ -192,7 +197,7 @@ ts=$(date +%s)
 # gofmt passthrough: `go fmt` is not `gofmt -l`, and the CI gate checks the
 # latter, so run the gofmt binary directly when asked.
 if [ "${1:-}" = "gofmt" ]; then
-    docker run $TTY_FLAG --rm \
+    docker run $TTY_FLAG --rm "${CONTAINER_FLAGS[@]}" \
         --memory="$MEM_LIMIT" \
         --memory-swap="$MEM_LIMIT" \
         $SCRATCH_FLAGS \
@@ -207,7 +212,7 @@ if [ "${1:-}" = "gofmt" ]; then
         "$GO_IMAGE" \
         gofmt "${@:2}" 2>&1 | tee "$LOG_FILE"
 else
-    docker run $TTY_FLAG --rm \
+    docker run $TTY_FLAG --rm "${CONTAINER_FLAGS[@]}" \
         --memory="$MEM_LIMIT" \
         --memory-swap="$MEM_LIMIT" \
         $SCRATCH_FLAGS \
