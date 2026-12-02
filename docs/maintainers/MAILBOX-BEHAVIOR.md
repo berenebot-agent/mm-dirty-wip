@@ -2,7 +2,7 @@
 
 This guide describes how Mammoth Mail presents a consistent API for domain inboxes and connected Gmail, Microsoft, One and IMAP mailboxes. It covers which operations are supported, which data is stored locally and which is retrieved from the provider.
 
-It is a **maintainer reference**, not a setup guide. For configuration, see [Email providers](EMAIL_PROVIDERS.md). The public database baseline (`internal/dbschema/baseline.sql`) defines the schema; the current code defines the implementation.
+It is a **maintainer reference**, not a setup guide. For configuration, see [Email providers](../EMAIL-PROVIDERS.md). The public database baseline (`internal/dbschema/baseline.sql`) defines the schema; the current code defines the implementation.
 
 ### Google extension (D098)
 
@@ -23,7 +23,7 @@ reads and native draft creation. Metadata backfill is progressive and History AP
 updates catch up external changes; API list reads synchronize, UI navigation
 schedules synchronization. Search uses string continuation tokens (including
 within-page position) rather than the IMAP UID continuation. Permanent deletion
-and remapping Google's system roles return unsupported. See `docs/EMAIL_PROVIDERS.md#google-gmail`.
+and remapping Google's system roles return unsupported. See `docs/EMAIL-PROVIDERS.md#google-gmail`.
 
 ## 1. Domain model (`internal/model`)
 

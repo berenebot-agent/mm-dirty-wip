@@ -1,10 +1,10 @@
 # Remote SMTP receiving
 
-**Advanced users only. Not required for typical installations.**
+Use this guide if you want to run a separate SMTP receiver.
 
-This guide covers separate SMTP receivers that you operate yourself. For easy SMTP receiving configuration without running another receiver or opening inbound SMTP ports, use [Tusk MX](EMAIL_PROVIDERS.md#inbound-tusk-mx).
+This guide covers separate SMTP receivers that you operate yourself. For easy SMTP receiving configuration without running another receiver or opening inbound SMTP ports, use [Tusk MX](EMAIL-PROVIDERS.md#inbound-tusk-mx).
 
-For the receiver included with Mammoth Mail, see [Direct MX](EMAIL_PROVIDERS.md#inbound-direct-mx).
+For the receiver included with Mammoth Mail, see [Direct MX](EMAIL-PROVIDERS.md#inbound-direct-mx).
 
 | Option | When to use it |
 | --- | --- |
@@ -103,7 +103,7 @@ If the receiver sits behind a reverse proxy, check the [proxy requirements](#rev
 
 ## Tusk MX restart and troubleshooting
 
-[Tusk MX](EMAIL_PROVIDERS.md#inbound-tusk-mx) is the hosted shared receiver, so there is no receiver container on your host to restart. Mammoth Mail keeps an outbound session to the receivers in the domain's saved setup and reconnects without operator action.
+[Tusk MX](EMAIL-PROVIDERS.md#inbound-tusk-mx) is the hosted shared receiver, so there is no receiver container on your host to restart. Mammoth Mail keeps an outbound session to the receivers in the domain's saved setup and reconnects without operator action.
 
 ### Reconnecting and authentication
 

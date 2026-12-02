@@ -1842,7 +1842,7 @@ and make subdomain `From:` impossible, so it was rejected.
   catch-all inbox must belong to the subdomain, not the parent.
 - Domain-ownership rules for subdomains and parent domains are out of scope
   here; this decision settles the Cloudflare subdomain inheritance behaviour only.
-- `docs/EMAIL_PROVIDERS.md#inbound-cloudflare-email-routing` is corrected: catch-all is apex-only, each
+- `docs/EMAIL-PROVIDERS.md#inbound-cloudflare-email-routing` is corrected: catch-all is apex-only, each
   subdomain must be onboarded, and one connector serves the zone.
 
 **Amendment — linking a parent added after the subdomain.** Creation-time
@@ -3443,7 +3443,7 @@ a deployment policy may refuse), one migration rebuild of `inboxes`, the router
 plus a `MailboxBackend` interface and its local/remote scaffolds, standalone
 store CRUD, a removal migration with post-commit file retirement, and the
 deletion of the external-alias surface across store/app/httpapp/apispec. See
-`docs/MAILBOX_BEHAVIOR.md` for the frozen per-type/per-method ownership
+`docs/maintainers/MAILBOX-BEHAVIOR.md` for the frozen per-type/per-method ownership
 that the next waves implement against.
 
 **Status update (implementation complete):** The adapter wave has landed and the
@@ -3468,7 +3468,7 @@ exceeds it is indexed newest-window-only, prune is skipped, and it stays
 `partial`, never falsely `complete`. The scope is the server's personal namespace
 as discovered by `NAMESPACE` (`Other`/`Shared` always excluded); when `NAMESPACE`
 is unsupported the scope is deliberately conservative (the explicit root,
-default `INBOX`, and its children). See `docs/MAILBOX_BEHAVIOR.md`
+default `INBOX`, and its children). See `docs/maintainers/MAILBOX-BEHAVIOR.md`
 §1/§3/§5.
 
 **Status update (dead-code removal, 2026-10-13):** The `MailboxRouter` /
@@ -3480,7 +3480,7 @@ test did) — so it was removed with that test. The surviving declarations
 moved to `internal/app/mailbox_boundary.go`. The live boundary is unchanged:
 `internal/httpapp/mailbox_access.go` for dispatch and `RemoteMailboxService` for
 remote operations, with Admin-only standalone creation still enforced at both
-live entry points. `docs/MAILBOX_BEHAVIOR.md` §3 was updated to match;
+live entry points. `docs/maintainers/MAILBOX-BEHAVIOR.md` §3 was updated to match;
 the rest of this entry stands.
 
 ## D098 — BYO Google connected inboxes
@@ -3508,7 +3508,7 @@ mailbox boundary preserves source-of-truth, permission and body-storage rules.
 bindings, one-time OAuth attempts, opaque ID/label membership mappings and
 independent detection cursors. Standard-library REST/OAuth, SQLite and the
 existing process-owned workers; no new dependency or runtime service. Background
-metadata work is coalesced and bounded. See `docs/EMAIL_PROVIDERS.md#google-gmail`.
+metadata work is coalesced and bounded. See `docs/EMAIL-PROVIDERS.md#google-gmail`.
 
 ## D099 — Standalone IMAP quick sync, configurable cadence and manual refresh
 
@@ -3580,7 +3580,7 @@ this aligns the save path with the connector path.
 setter; a worker cadence helper and quick-index step; an adapter `Status` method
 and capability flags; one HTTP route plus a toolbar button and two settings
 fields. No new dependency or runtime service. See
-`docs/MAILBOX_BEHAVIOR.md` §5.
+`docs/maintainers/MAILBOX-BEHAVIOR.md` §5.
 
 ## D100 — Microsoft connected mailboxes with public-client OAuth and delta polling
 
@@ -3622,7 +3622,7 @@ identity the cache trusts.
 transport, provider-specific app orchestration and wizard/settings integration.
 Per-folder bounded metadata pages and on-demand streamed MIME; no new dependency,
 service or runtime. Separate Online Archive mailboxes are outside this release.
-See `docs/EMAIL_PROVIDERS.md#microsoft-outlook` for setup and real-account rollout checks.
+See `docs/EMAIL-PROVIDERS.md#microsoft-outlook` for setup and real-account rollout checks.
 
 **Amendment (2026-10-11, human approved):** The wizard no longer asks for a
 mailbox type and shared address before sign-in. Two begin buttons choose
@@ -3672,7 +3672,7 @@ reflects active, unexpired subscriptions.
 row per eligible inbox, narrow Graph subscription methods, one shared callback,
 and one serialized process-owned worker loop with bounded per-inbox timeouts.
 Existing Go process, SQLite and polling; no new dependency or runtime service.
-See `docs/EMAIL_PROVIDERS.md#microsoft-outlook` for operator routing and provider latency constraints.
+See `docs/EMAIL-PROVIDERS.md#microsoft-outlook` for operator routing and provider latency constraints.
 
 ## D102 — Remote metadata counts toward the storage quota
 
@@ -3726,7 +3726,7 @@ keeps the charge about our footprint, not the remote mailbox's body volume.
 **Complexity/resource budget:** No migration; a storage helper set (byte SQL,
 Go mirror, headroom/room check, delta apply, per-mutation sync), instrumentation
 of the existing remote write paths, sentinel mapping, one new unit-test file.
-No new dependency or runtime service. See `docs/MAILBOX_BEHAVIOR.md` §5.
+No new dependency or runtime service. See `docs/maintainers/MAILBOX-BEHAVIOR.md` §5.
 
 ## D103 — Shared durable inbox action queue
 
@@ -3833,7 +3833,7 @@ second, faster schedule — it should share the existing one.
 per-folder delta helper and a quick pass; a push-aware interval helper and a
 re-resolved watcher timer; a per-inbox demand timestamp and gate on `DetectInbox`
 plus one test hook; a coarse SSE tick constant. See
-`docs/MAILBOX_BEHAVIOR.md` §5 and `docs/EMAIL_PROVIDERS.md#microsoft-outlook`.
+`docs/maintainers/MAILBOX-BEHAVIOR.md` §5 and `docs/EMAIL-PROVIDERS.md#microsoft-outlook`.
 
 ## D105 — Preserve and expose remote arrival source provenance
 
@@ -3864,7 +3864,7 @@ tokens. Remote arrivals are not added to the UI activity log in this change.
 **Complexity:** Migration 065 adds source provenance to remote arrivals and
 pending Microsoft push work. The pending-work marker carries push provenance
 across the asynchronous queue and restarts. No new dependency or service.
-See `docs/EMAIL_PROVIDERS.md#microsoft-outlook`.
+See `docs/EMAIL-PROVIDERS.md#microsoft-outlook`.
 
 ## D106 — One import shows a message count and offers a bounded history window
 
@@ -3893,7 +3893,7 @@ Incremental history catch-up and new-mail detection are unaffected.
 
 **Complexity:** Migration 070 adds one nullable text column and one store
 getter/setter. `List` already accepts a Gmail query string, so no transport
-change is needed. No new dependency or service. See `docs/EMAIL_PROVIDERS.md#one-gmail`.
+change is needed. No new dependency or service. See `docs/EMAIL-PROVIDERS.md#one-gmail`.
 
 ## D107 — Dial MX published-record checks are one watcher-owned verdict, pushed over SSE
 
@@ -3951,7 +3951,7 @@ status and the Tusk receiver snapshot) owns the verdict and publishes
 `mx.dns_changed`; `dialMXHealth` takes the verdict; `domainInboundLight` and the
 dashboard render read it via `Service.DNSState`/`ExtraMXState` (no DNS); the
 receiving response exposes `dns[]` and `unexpected_mx`; the dialog's JS renders the
-per-check prompts and updates live on the event. See `docs/REMOTE_MX.md`.
+per-check prompts and updates live on the event. See `docs/REMOTE-MX.md`.
 
 ## D108 — One/Gmail metadata sync shows a normalised estimate and never a "waiting" state
 
@@ -4117,7 +4117,7 @@ unchanged.
 
 **Complexity/resource budget:** Deletion of one log call and one dead attribute
 computation in `internal/httpapp/microsoft_push.go`; no migration, dependency,
-service, or schema change. See `docs/EMAIL_PROVIDERS.md#microsoft-outlook`.
+service, or schema change. See `docs/EMAIL-PROVIDERS.md#microsoft-outlook`.
 
 ## D111 — Local DNS checks distinguish "absent" from "unknown", and share the receiver's MM1 rule
 
@@ -4159,7 +4159,7 @@ construction rather than by keeping two edits in step.
 per-check rendering and the API docs; a `carriedUnexpected` read of the watcher's
 existing last-verdict map; and a net deletion of `txtMatches`/`parseMM1`. One
 imported helper (`mxwire.ParseDomainTXT`) already used by the receiver. No new
-dependency, service, table or migration. See `docs/REMOTE_MX.md`, `docs/API.md`.
+dependency, service, table or migration. See `docs/REMOTE-MX.md`, `docs/API.md`.
 
 ## D112 — Tusk setup keeps its receiver snapshot, and its settings are editable in place
 
@@ -4198,7 +4198,7 @@ read-only inherited view prevents a child domain from forking onto its own confi
 reused instead of a manifest fetch; the settings update and its handler replace the
 contact-email-only equivalents with no new table or migration; one `Settings`
 section in the dialog's markup and a small field-placement helper. No new
-dependency or service. See `docs/REMOTE_MX.md`, `docs/API.md`.
+dependency or service. See `docs/REMOTE-MX.md`, `docs/API.md`.
 
 ## D069 — DKIM signing on the Direct MX outbound path
 
@@ -4240,7 +4240,7 @@ single-use flash; it is never rendered on the page.
 
 **Reason:** Direct MX has no upstream provider to sign on the domain's behalf, so
 without this every Direct MX operator had to arrange signing out of band —
-`D057` recorded signing as a deliberate future extension and `docs/EMAIL_PROVIDERS.md`
+`D057` recorded signing as a deliberate future extension and `docs/EMAIL-PROVIDERS.md`
 told operators to "arrange DKIM signing separately". DMARC alignment for a domain
 that publishes `p=quarantine` or `p=reject` is effectively unachievable without an
 aligned signature, so the gap made Direct MX unusable for many domains.
@@ -4274,7 +4274,7 @@ operator's responsibility.
 existing provider, one hook in `SendMessage`, and one provider-specific step in
 `SaveDomainSendingConfig`. No new dependency, no new table, no migration, and no
 new service: the key rides in the existing encrypted per-domain sending config
-blob under `APP_ENCRYPTION_KEY`. See `docs/EMAIL_PROVIDERS.md`, `CHANGELOG.md`.
+blob under `APP_ENCRYPTION_KEY`. See `docs/EMAIL-PROVIDERS.md`, `CHANGELOG.md`.
 
 ## D113 — DKIM published-record indicator on the Direct MX sending side
 
@@ -5301,7 +5301,7 @@ touches `internal/app/dns_check.go`, `internal/app/dns_watcher.go`,
 `internal/httpapp/ui.go` (the two light functions), `internal/httpapp/domain_dns.go`,
 and the wizard/JS in `internal/httpapp/assets/app.js`; the absolute-name fix is one
 small helper plus its call sites. Tests are updated in place, with new
-absolute-name assertions in `internal/app/dns_check_test.go`. See `docs/REMOTE_MX.md`
+absolute-name assertions in `internal/app/dns_check_test.go`. See `docs/REMOTE-MX.md`
 and `docs/API.md`.
 
 ## D125 — Transient hub notifications are wake hints; SQLite remains event truth
@@ -5955,13 +5955,13 @@ receiver's log, and the tester diagnosed it only by reading the source.
 
 **Decision (2026-10-21):** Document the operator-facing contract rather than
 change any behaviour. A new "Reverse proxies in front of the receiver" section
-in `docs/REMOTE_MX.md` states that the session endpoint speaks HTTP/2 only,
+in `docs/REMOTE-MX.md` states that the session endpoint speaks HTTP/2 only,
 that a proxy must offer h2 to the core, speak h2 (or h2c) to the receiver,
 stream the request body instead of buffering it, and keep the connection open;
 it gives the layer-4-termination guidance, the `DIALMX_TRUSTED_PROXIES` rule
 for a cleartext receiver (including the note that the shipped Compose file
 does not pass it through), a `curl --http2` check, and a table mapping each
-failure signature to its cause. `docs/EMAIL_PROVIDERS.md` and
+failure signature to its cause. `docs/EMAIL-PROVIDERS.md` and
 `docs/SELFHOSTING.md` link to it.
 
 **Reason:** The product is already correct and the defect is a documentation
@@ -5973,7 +5973,7 @@ core cannot tell a proxy's refusal from the receiver's, because both arrive as
 an HTTP status on the same request. The receiver's own log is the
 authoritative diagnosis, so the guide points there instead of guessing.
 
-**Complexity:** Documentation only: one new section in `docs/REMOTE_MX.md`, two
+**Complexity:** Documentation only: one new section in `docs/REMOTE-MX.md`, two
 linked pointers, and a changelog entry. No code, API, schema, dependency or
 runtime service change. The optional Receiving-panel improvement stays open.
 
@@ -6101,7 +6101,7 @@ validation.
 
 **Context:** The public beta UAT (finding D-5) found that a receiver's session
 endpoint needs HTTP/2 and a non-buffering proxy, and D144 put that contract in
-`docs/REMOTE_MX.md`. D144 also declined the second half of the same finding —
+`docs/REMOTE-MX.md`. D144 also declined the second half of the same finding —
 teaching the Receiving panel to name a proxy's own 4xx/5xx — because the core
 cannot tell a proxy's refusal from the receiver's: both arrive as an HTTP
 status on the same request. It recorded that half as "not done and stays

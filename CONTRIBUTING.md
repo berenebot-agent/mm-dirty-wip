@@ -57,17 +57,17 @@ Write Go with tabs, never spaces, and never collapse a block onto one line.
 
 ## Dependencies
 
-Only the dependencies listed as approved in `docs/DECISIONS.md` may be used. Adding a
+Only the dependencies listed as approved in `docs/maintainers/DECISIONS.md` may be used. Adding a
 new dependency, service, or infrastructure component requires an explicit,
 named request from a maintainer, plus an entry in `THIRD_PARTY_NOTICES.md` and a
-decision recorded in `docs/DECISIONS.md`.
+decision recorded in `docs/maintainers/DECISIONS.md`.
 
 ## Sending changes
 
 1. Work on a branch; do not commit directly to the default branch.
 2. Keep commits focused and write a clear message describing the change.
 3. Open a pull request against `dellarb/mammothmail:main`.
-4. For architectural changes, include a `docs/DECISIONS.md` entry following the
+4. For architectural changes, include a `docs/maintainers/DECISIONS.md` entry following the
    existing format.
 
 ## Licence
