@@ -75,6 +75,10 @@ All notable changes to Mammoth Mail are documented here. This project follows
   moves connector creation and inbox deletion into inbox settings. The mailbox
   view puts Compose and a collapsible folder picker above the messages.
 
+- **Inbox Save includes the alias being edited.** A complete alias is saved
+  with the inbox settings. An incomplete alias brings you back to the Alias
+  tab to finish or cancel it.
+
 - **Feedback can be sent again.** The thank-you screen appears once per
   successful send. Reopening Feedback brings up a fresh form.
 

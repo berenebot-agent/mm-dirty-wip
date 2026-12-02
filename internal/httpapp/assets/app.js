@@ -2815,6 +2815,15 @@ var initAliasEditor = (function () {
       form.error.hidden = !msg;
     }
 
+    function reject(field, message) {
+      if (opts.onInvalid) {
+        opts.onInvalid();
+      }
+      setError(message);
+      field.focus();
+      return false;
+    }
+
     function refreshEmpty() {
       if (!list) {
         return;
@@ -2880,8 +2889,9 @@ var initAliasEditor = (function () {
 
       var edit = iconButton('', 'Edit', pencilSVG);
       edit.addEventListener('click', function () {
+        var address = li.dataset.address;
         var at = address.lastIndexOf('@');
-        openEditor(li, name, at > 0 ? address.slice(0, at) : address, at > 0 ? address.slice(at + 1) : '');
+        openEditor(li, li.dataset.name, at > 0 ? address.slice(0, at) : address, at > 0 ? address.slice(at + 1) : '');
       });
       var remove = iconButton('danger', 'Remove', crossSVG);
       remove.addEventListener('click', function () {
@@ -2928,37 +2938,35 @@ var initAliasEditor = (function () {
       }
     }
 
-    function commit() {
+    function commit(pendingOnly) {
       var name = (form.name ? form.name.value : '').trim();
       var local = (form.local ? form.local.value : '').trim().toLowerCase();
       var domain = (form.domain ? form.domain.value : '').trim().toLowerCase();
+      var address = local + '@' + domain;
+      if (pendingOnly && (!opts.editor || opts.editor.hidden ||
+          (editing ? name === editing.dataset.name && address === editing.dataset.address : !name && !local))) {
+        return true;
+      }
       if (!name) {
-        setError('Name is required.');
-        return;
+        return reject(form.name, 'Name is required.');
       }
       if (name.length > 128) {
-        setError('Name must be 128 characters or fewer.');
-        return;
+        return reject(form.name, 'Name must be 128 characters or fewer.');
       }
       if (name.indexOf(',') !== -1 || /[\r\n]/.test(name) || /[\x00-\x1f\x7f]/.test(name)) {
-        setError('Name may not contain commas, newlines or control characters.');
-        return;
+        return reject(form.name, 'Name may not contain commas, newlines or control characters.');
       }
-      if (!local || local.indexOf('@') !== -1 || local.indexOf(' ') !== -1) {
-        setError('Enter a valid email local part.');
-        return;
+      if (!local || /[@ <>\t\r\n]/.test(local)) {
+        return reject(form.local, 'Enter a valid email local part.');
       }
       if (!domain) {
-        setError('Choose a domain.');
-        return;
+        return reject(form.domain, 'Choose a domain.');
       }
-      var address = local + '@' + domain;
       var duplicate = rows().some(function (r) {
         return r !== editing && r.dataset.address === address;
       });
       if (duplicate) {
-        setError('That alias already exists.');
-        return;
+        return reject(form.local, 'That alias already exists.');
       }
       if (editing) {
         editing.dataset.address = address;
@@ -2974,11 +2982,13 @@ var initAliasEditor = (function () {
       }
       closeEditor();
       refreshEmpty();
+      return true;
     }
 
     // setAliases takes the comma-joined address list and an optional parallel
     // comma-joined name list (both emitted in the same order by the server).
     function setAliases(raw, rawNames) {
+      closeEditor();
       if (!list) {
         return;
       }
@@ -3017,7 +3027,7 @@ var initAliasEditor = (function () {
       });
     }
     if (form.save) {
-      form.save.addEventListener('click', commit);
+      form.save.addEventListener('click', function () { commit(); });
     }
     if (form.cancel) {
       form.cancel.addEventListener('click', closeEditor);
@@ -3037,7 +3047,8 @@ var initAliasEditor = (function () {
 
     return {
       setAliases: setAliases,
-      reset: reset
+      reset: reset,
+      commitPending: function () { return commit(true); }
     };
   };
 })();
@@ -3915,7 +3926,13 @@ function clearUrlParams(names) {
     }
     clearUrlParams(['inbox', 'inbox_tab', 'alias', 'provider']);
   });
-  form.addEventListener('submit', function () {
+  form.addEventListener('submit', function (event) {
+    if (!aliasEditor.commitPending()) {
+      event.preventDefault();
+      return;
+    }
+    syncAutoActionsToMainForm();
+    syncStagedKeyRoles();
     inboxSubmitting = true;
   });
   if (connectorsForm) {
@@ -3923,8 +3940,6 @@ function clearUrlParams(names) {
       inboxSubmitting = true;
     });
   }
-  // On the Connectors panel the footer Save posts the auto-actions form, which
-  // is separate from the inbox identity form.
   // The footer Save commits every tab's staged edits in one POST. The inbox
   // identity/allow/approver/quota/aliases fields live in the main form; the
   // delivery auto-action controls (Connectors tab) live in a separate form, so
@@ -3955,22 +3970,6 @@ function clearUrlParams(names) {
         hidden.value = el.value;
       }
       form.appendChild(hidden);
-    });
-  }
-  if (inboxSaveButton) {
-    inboxSaveButton.addEventListener('click', function (event) {
-      // The connector editor is a sub-view with its own form and its own Save
-      // target: leave those alone.
-      var inConnectorEditor = dlg.classList.contains('inbox-settings--subview') &&
-        dlg.querySelector('.inbox-subview.active[data-inbox-subview=connectors]');
-      if (inConnectorEditor) {
-        return;
-      }
-      event.preventDefault();
-      inboxSubmitting = true;
-      syncAutoActionsToMainForm();
-      syncStagedKeyRoles();
-      form.requestSubmit();
     });
   }
   var editAliasList = document.getElementById('inbox-alias-list');
@@ -4014,7 +4013,10 @@ function clearUrlParams(names) {
       save: document.getElementById('inbox-alias-editor-save'),
       cancel: document.getElementById('inbox-alias-editor-cancel')
     },
-    onChange: refreshEditSender
+    onChange: refreshEditSender,
+    onInvalid: function () {
+      dlg.querySelector('[data-inbox-tab=aliases]').click();
+    }
   });
 
   function escapeConnector(value) {
@@ -5338,10 +5340,7 @@ function bindInboxSettingsShell(dlg) {
     }
     var inboxSave = dlg.querySelector('#inbox-edit-save');
     if (inboxSave) {
-      // Save is always shown; the click handler (bound once) submits the single
-      // main inbox-edit form, mirroring the delivery auto-actions and any staged
-      // Clients & Access role changes onto it. The connectors tab keeps the
-      // main-form target so a Save there commits auto-actions too.
+      // Returning to a tab restores the main form as the footer Save target.
       inboxSave.hidden = false;
       inboxSave.textContent = 'Save';
       inboxSave.setAttribute('form', 'inbox-edit-form');

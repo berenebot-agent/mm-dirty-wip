@@ -376,7 +376,7 @@ run_tier() {
         js)
             : >"$RUN_DIR/js/out.log"
             : >"$RUN_DIR/js/records.log"
-            for script in connector-editor-check.cjs tusk-wizard-check.cjs dkim-toggle-check.cjs \
+            for script in connector-editor-check.cjs inbox-alias-save-check.cjs tusk-wizard-check.cjs dkim-toggle-check.cjs \
                 receiver-settings-check.cjs copy-controls-check.cjs passkey-error-check.cjs \
                 mailbox-nav-check.cjs empty-trash-check.cjs queue-popup-check.cjs \
                 release-config-check.cjs feedback-check.cjs; do
