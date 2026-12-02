@@ -1,36 +1,39 @@
 # Testing
 
 This document describes how tests are run, how output is captured, and where to
-find logs. The short version: **run everything through `./tests/run.sh`, and
-the complete output is saved for each run.**
+find logs. Run checks through `bash ./tests/run.sh`. On failure, read
+`tests/logs/latest/failures.txt` first. Never re-run to see more output.
 
 ## The unified runner
 
-`./tests/run.sh` is the single entry point. Every invocation writes a complete,
-self-contained run folder under `tests/logs/runs/<run-id>/` and prints only a
-one-line-per-tier summary to stdout.
+`bash ./tests/run.sh` is the single entry point. Each invocation writes run
+artifacts under `tests/logs/runs/<run-id>/` and prints a short summary.
 
 ```bash
-./tests/run.sh                      # default preset: unit + vet + fmt + lint + js (CI parity)
-./tests/run.sh --unit --vet         # pick specific tiers
-./tests/run.sh --all                # every tier, including smoke
-./tests/run.sh --smoke              # slow gated tests only (opt-in)
-./tests/run.sh --last               # print the newest run's summary + paths (no run)
-./tests/run.sh --prune --keep 20    # reclaim space (runs are kept in full by default)
-./tests/run.sh --list               # list tiers and flags
+bash ./tests/run.sh                              # default CI-parity preset
+bash ./tests/run.sh --unit --vet                 # pick specific tiers
+bash ./tests/run.sh --all                        # every tier, including smoke
+bash ./tests/run.sh --smoke                      # slow gated tests only
+bash ./tests/run.sh -run 'TestSend|TestReply'    # forward a Go test regex
+bash ./tests/run.sh --exact TestName             # select one exact test
+bash ./tests/run.sh --last                       # reprint the latest summary
+bash ./tests/run.sh --full TestName              # read one test's saved detail
+bash ./tests/run.sh --prune --keep 20            # reclaim space explicitly
+bash ./tests/run.sh --list                       # list tiers and flags
 ```
 
 The default preset is the local CI-parity set — it includes the **lint** and
 **js** tiers as well as unit, vet and fmt. The `js` tier needs Node on the host.
+The runner uses Python 3 for report formatting.
 
 `make` targets route through the runner so logs are always captured:
 
 ```bash
-make test        # ./tests/run.sh --unit
-make test-all    # ./tests/run.sh --unit --smoke
-make smoke       # ./tests/run.sh --smoke
-make vet         # ./tests/run.sh --vet
-make fmt-tests   # ./tests/run.sh --fmt   (CI gofmt -l gate)
+make test        # bash ./tests/run.sh --unit
+make test-all    # bash ./tests/run.sh --unit --smoke
+make smoke       # bash ./tests/run.sh --smoke
+make vet         # bash ./tests/run.sh --vet
+make fmt-tests   # bash ./tests/run.sh --fmt   (CI gofmt -l gate)
 make fmt         # gofmt -w (rewrites files; not the gate)
 ```
 
@@ -38,11 +41,11 @@ make fmt         # gofmt -w (rewrites files; not the gate)
 
 | Tier | What it runs |
 |---|---|
-| `unit` | `go test -race -count=1 -timeout=60s -v ./...` |
+| `unit` | `go test -race -count=1 -timeout=60s -json ./...` |
 | `vet` | `go vet ./...` |
 | `fmt` | `gofmt -l cmd internal tests dialmx` (fails on output) |
 | `lint` | `staticcheck -checks U1000 ./...` (dead code; fails on output) |
-| `js` | Tusk dialog, DKIM toggle, copy-controls, empty-trash, passkey and release-config checks |
+| `js` | All eleven `tests/*.cjs` interaction checks |
 | `smoke` | slow gated tests with `MAIL_SMOKE=1` |
 
 The `smoke` tier holds tests that are valuable but expensive, so they are **not**
@@ -73,6 +76,7 @@ timeline; `meta.txt` records cores, RAM, image and the active overrides.
 | `MAIL_GO_MEM` | 40% of RAM per container when lanes overlap, else 50% | per-container RAM cap |
 | `MAIL_GO_PARALLEL` | `nproc` | Go `-p` / `GOMAXPROCS` |
 | `MAIL_GO_TMPFS` | RAM cap (`0` = off) | in-RAM `/tmp` for SQLite churn |
+| `MAIL_TEST_TIMEOUT` | `15m` | outer deadline for each test command |
 | `MAIL_GO_CACHE` | `~/.cache/mammothmail-go` | build/module caches |
 
 Fast edit loop (seconds): `./mammothmail-go.sh test -mod=readonly -run 'TestName' ./tests/unit/<pkg>/`.
@@ -108,37 +112,39 @@ injected clock instead (10s -> 1.3s), and the test is now `t.Parallel()`.
 
 ## Run folder layout
 
-Every run produces a folder named `<UTC timestamp>-<pid>-<tiers>`:
+Each run includes a concise `summary.txt`, a searchable `failures.txt`,
+per-test logs under `detail/<tier>/<package>/`, and complete engine output in
+`raw.log`. `tests.txt` lists each test status and elapsed milliseconds.
+`timings.txt` ranks test durations, `meta.txt` records the command, Git state,
+machine details and toolchain, and `run.log` records phase timestamps. The
+append-only history lives at `tests/logs/history.tsv`. `full.log` links to
+`raw.log` for compatibility.
 
-```
-tests/logs/runs/20261004T043014-1613210-unit,vet,fmt/
-  summary.txt      L1: per-tier PASS/FAIL + elapsed + first error + detail path
-  timings.txt      L2: per-tier elapsed + per-test breakdown (each test tier)
-  full.log         L3: every tier's complete output, concatenated
-  meta.txt         run id, tiers, git SHA/branch/dirty, toolchain image
-  unit/out.log     raw output for the unit tier
-  vet/out.log
-  fmt/out.log
-```
+Go test outcomes come from structured `go test -json` events. A test that
+started but has no completion record is reported as an error. Failed package
+loads are recorded as standalone crashes. Crashes are attributed to a test only
+when the engine frame points to the test's source file. A mismatch between
+started and rendered records marks all counts unreliable.
 
-- **L1** is what reaches stdout / the terminal. It is deliberately terse.
-- **L2** ranks tests by elapsed time so the slowest are obvious.
-- **L3** is the full captured stream.
+Tests may use `testreport.Equal(t, got, want)` from
+`tests/support/testreport` to record the file and line with expected and actual
+values. `testreport.Note(t, message)` adds diagnostics to that test's detail.
 
 ## Reading logs without re-running
 
-`tests/logs/latest` is a symlink to the newest run folder:
+`tests/logs/latest` points to the newest completed run. Read the failure index
+first, then open individual details or the raw engine stream:
 
 ```bash
-cat  tests/logs/latest/summary.txt      # pass/fail overview
-cat  tests/logs/latest/timings.txt      # slowest tests first
-cat  tests/logs/latest/meta.txt         # which commit was tested
-tail -n 200 tests/logs/latest/unit/out.log   # raw tail of the unit tier
-grep -n '--- FAIL' tests/logs/latest/full.log
+cat tests/logs/latest/failures.txt
+bash ./tests/run.sh --last
+bash ./tests/run.sh --full TestName
+cat tests/logs/latest/timings.txt
+tail -n 200 tests/logs/latest/raw.log
 ```
 
-`./tests/run.sh --last` prints the newest summary, the exact paths, and the last
-few ledger entries in one shot.
+If test names repeat, `--full` prints qualified identities. `--exact` accepts
+a test name or `PACKAGE::TEST`. Slash-separated subtest names are supported.
 
 ## Profiling where the unit tier spends its time
 
@@ -164,7 +170,7 @@ Runs are **retained in full** — there is no automatic pruning, so an earlier
 run is always available to dig into. Reclaim space explicitly:
 
 ```bash
-./tests/run.sh --prune --keep 20
+bash ./tests/run.sh --prune --keep 20
 ```
 
 `tests/logs/history.tsv` is an append-only ledger (timestamp, SHA, branch, dirty
