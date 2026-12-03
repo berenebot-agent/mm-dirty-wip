@@ -4,6 +4,7 @@ go 1.27
 
 require (
 	blitiri.com.ar/go/spf v1.6.0
+	github.com/dellarb/quollcall v0.1.0-rc2
 	github.com/emersion/go-imap/v2 v2.0.0-beta.9
 	github.com/emersion/go-msgauth v0.7.0
 	github.com/emersion/go-smtp v0.26.0

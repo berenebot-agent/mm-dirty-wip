@@ -85,6 +85,8 @@ type Config struct {
 	MaxMultipartParts    int
 	MaxMIMEDepth         int
 	MaxMIMEParts         int
+	MaxHeaderLines       int
+	MaxHeaderBytes       int
 	BodyReadTimeout      time.Duration
 	// OutboundHTTPTimeout bounds one outbound provider HTTP request in full:
 	// connect, upload of the (possibly attachment-heavy) body, and the wait for
@@ -128,6 +130,10 @@ type Config struct {
 	// and the discovery document so an operator can tell "not fixed" from "not
 	// deployed".
 	Build string
+	// TelemetryDeployment labels the deployment method in QuollCall telemetry
+	// (TELEMETRY_DEPLOYMENT, e.g. "docker"; set by the image). It is validated by
+	// the telemetry package, so a bad value never blocks startup.
+	TelemetryDeployment string
 }
 
 func Load() (Config, error) {
@@ -189,6 +195,8 @@ func Load() (Config, error) {
 		MaxMultipartParts:       envInt("MAX_MULTIPART_PARTS", 64),
 		MaxMIMEDepth:            envInt("MAX_MIME_DEPTH", 8),
 		MaxMIMEParts:            envInt("MAX_MIME_PARTS", 256),
+		MaxHeaderLines:          envInt("MAX_HEADER_LINES", 1000),
+		MaxHeaderBytes:          envInt("MAX_HEADER_BYTES", 1<<20),
 		BodyReadTimeout:         time.Duration(envInt("BODY_READ_TIMEOUT_SECONDS", 30)) * time.Second,
 		OutboundHTTPTimeout:     time.Duration(envInt("OUTBOUND_HTTP_TIMEOUT_SECONDS", 300)) * time.Second,
 		OutboundConcurrency:     envInt("OUTBOUND_CONCURRENCY", 5),
@@ -203,6 +211,7 @@ func Load() (Config, error) {
 		DialMXCAFile:            strings.TrimSpace(os.Getenv("DIALMX_CA_FILE")),
 		DNSFallbackServers:      dnsFallbackServers,
 		Build:                   strings.TrimSpace(os.Getenv("MAIL_BUILD")),
+		TelemetryDeployment:     strings.ToLower(strings.TrimSpace(os.Getenv("TELEMETRY_DEPLOYMENT"))),
 	}
 	if cfg.Mode != "selfhosted" {
 		return Config{}, fmt.Errorf("MODE must be selfhosted")
@@ -218,7 +227,7 @@ func Load() (Config, error) {
 	if cfg.InboundConcurrency < 1 {
 		return Config{}, fmt.Errorf("INBOUND_CONCURRENCY must be at least 1")
 	}
-	if cfg.MaxMultipartParts < 1 || cfg.MaxMIMEDepth < 1 || cfg.MaxMIMEParts < 1 {
+	if cfg.MaxMultipartParts < 1 || cfg.MaxMIMEDepth < 1 || cfg.MaxMIMEParts < 1 || cfg.MaxHeaderLines < 1 || cfg.MaxHeaderBytes < 1 {
 		return Config{}, fmt.Errorf("MIME/multipart limits must be at least 1")
 	}
 	if cfg.OutboundHTTPTimeout <= 0 {

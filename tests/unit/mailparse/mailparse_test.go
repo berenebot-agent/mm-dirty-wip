@@ -445,3 +445,41 @@ func TestCleanReplyToRejectsQuotedLocalPart(t *testing.T) {
 		t.Fatalf("rejected a dot-atom address: %v", err)
 	}
 }
+
+func TestParseRejectsOversizedHeaderBlock(t *testing.T) {
+	t.Parallel()
+	var many strings.Builder
+	many.WriteString("From: a@b.test\r\n")
+	for i := 0; i < 1001; i++ {
+		fmt.Fprintf(&many, "X-H%d: v\r\n", i)
+	}
+	many.WriteString("\r\nbody\r\n")
+	if _, err := mailparse.ParseBytes([]byte(many.String())); err == nil || !strings.HasPrefix(err.Error(), "too many header lines") {
+		t.Fatalf("expected header-line error, got %v", err)
+	}
+	huge := "From: a@b.test\r\nTo: " + strings.Repeat("u@d.test, ", 200000) + "x@d.test\r\n\r\nbody\r\n"
+	if _, err := mailparse.ParseBytes([]byte(huge)); err == nil || !strings.HasPrefix(err.Error(), "message header too large") {
+		t.Fatalf("expected header-size error, got %v", err)
+	}
+	if _, err := mailparse.ParseBytes([]byte(many.String()), mailparse.Limits{MaxHeaderLines: 5000}); err != nil {
+		t.Fatalf("configured limit not honoured: %v", err)
+	}
+}
+
+func TestParseAcceptsLargeRealisticHeaders(t *testing.T) {
+	t.Parallel()
+	var b strings.Builder
+	b.WriteString("From: a@b.test\r\n")
+	for i := 0; i < 60; i++ {
+		fmt.Fprintf(&b, "Received: from h%d.example by mx.example; Mon, 1 Jan 2026 00:00:00 +0000\r\n", i)
+	}
+	b.WriteString("To: ")
+	for i := 0; i < 2000; i++ {
+		fmt.Fprintf(&b, "user%d@list.example, ", i)
+	}
+	b.WriteString("last@list.example\r\nSubject: hi\r\n\r\nbody\r\n")
+	p, err := mailparse.ParseBytes([]byte(b.String()))
+	if err != nil || len(p.To) != 2001 {
+		t.Fatalf("realistic large headers rejected: err=%v to=%d", err, len(p.To))
+	}
+}

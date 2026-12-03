@@ -2815,6 +2815,15 @@ var initAliasEditor = (function () {
       form.error.hidden = !msg;
     }
 
+    function reject(field, message) {
+      if (opts.onInvalid) {
+        opts.onInvalid();
+      }
+      setError(message);
+      field.focus();
+      return false;
+    }
+
     function refreshEmpty() {
       if (!list) {
         return;
@@ -2880,8 +2889,9 @@ var initAliasEditor = (function () {
 
       var edit = iconButton('', 'Edit', pencilSVG);
       edit.addEventListener('click', function () {
+        var address = li.dataset.address;
         var at = address.lastIndexOf('@');
-        openEditor(li, name, at > 0 ? address.slice(0, at) : address, at > 0 ? address.slice(at + 1) : '');
+        openEditor(li, li.dataset.name, at > 0 ? address.slice(0, at) : address, at > 0 ? address.slice(at + 1) : '');
       });
       var remove = iconButton('danger', 'Remove', crossSVG);
       remove.addEventListener('click', function () {
@@ -2928,37 +2938,35 @@ var initAliasEditor = (function () {
       }
     }
 
-    function commit() {
+    function commit(pendingOnly) {
       var name = (form.name ? form.name.value : '').trim();
       var local = (form.local ? form.local.value : '').trim().toLowerCase();
       var domain = (form.domain ? form.domain.value : '').trim().toLowerCase();
+      var address = local + '@' + domain;
+      if (pendingOnly && (!opts.editor || opts.editor.hidden ||
+          (editing ? name === editing.dataset.name && address === editing.dataset.address : !name && !local))) {
+        return true;
+      }
       if (!name) {
-        setError('Name is required.');
-        return;
+        return reject(form.name, 'Name is required.');
       }
       if (name.length > 128) {
-        setError('Name must be 128 characters or fewer.');
-        return;
+        return reject(form.name, 'Name must be 128 characters or fewer.');
       }
       if (name.indexOf(',') !== -1 || /[\r\n]/.test(name) || /[\x00-\x1f\x7f]/.test(name)) {
-        setError('Name may not contain commas, newlines or control characters.');
-        return;
+        return reject(form.name, 'Name may not contain commas, newlines or control characters.');
       }
-      if (!local || local.indexOf('@') !== -1 || local.indexOf(' ') !== -1) {
-        setError('Enter a valid email local part.');
-        return;
+      if (!local || /[@ <>\t\r\n]/.test(local)) {
+        return reject(form.local, 'Enter a valid email local part.');
       }
       if (!domain) {
-        setError('Choose a domain.');
-        return;
+        return reject(form.domain, 'Choose a domain.');
       }
-      var address = local + '@' + domain;
       var duplicate = rows().some(function (r) {
         return r !== editing && r.dataset.address === address;
       });
       if (duplicate) {
-        setError('That alias already exists.');
-        return;
+        return reject(form.local, 'That alias already exists.');
       }
       if (editing) {
         editing.dataset.address = address;
@@ -2974,11 +2982,13 @@ var initAliasEditor = (function () {
       }
       closeEditor();
       refreshEmpty();
+      return true;
     }
 
     // setAliases takes the comma-joined address list and an optional parallel
     // comma-joined name list (both emitted in the same order by the server).
     function setAliases(raw, rawNames) {
+      closeEditor();
       if (!list) {
         return;
       }
@@ -3017,7 +3027,7 @@ var initAliasEditor = (function () {
       });
     }
     if (form.save) {
-      form.save.addEventListener('click', commit);
+      form.save.addEventListener('click', function () { commit(); });
     }
     if (form.cancel) {
       form.cancel.addEventListener('click', closeEditor);
@@ -3037,7 +3047,8 @@ var initAliasEditor = (function () {
 
     return {
       setAliases: setAliases,
-      reset: reset
+      reset: reset,
+      commitPending: function () { return commit(true); }
     };
   };
 })();
@@ -3915,7 +3926,13 @@ function clearUrlParams(names) {
     }
     clearUrlParams(['inbox', 'inbox_tab', 'alias', 'provider']);
   });
-  form.addEventListener('submit', function () {
+  form.addEventListener('submit', function (event) {
+    if (!aliasEditor.commitPending()) {
+      event.preventDefault();
+      return;
+    }
+    syncAutoActionsToMainForm();
+    syncStagedKeyRoles();
     inboxSubmitting = true;
   });
   if (connectorsForm) {
@@ -3923,8 +3940,6 @@ function clearUrlParams(names) {
       inboxSubmitting = true;
     });
   }
-  // On the Connectors panel the footer Save posts the auto-actions form, which
-  // is separate from the inbox identity form.
   // The footer Save commits every tab's staged edits in one POST. The inbox
   // identity/allow/approver/quota/aliases fields live in the main form; the
   // delivery auto-action controls (Connectors tab) live in a separate form, so
@@ -3955,22 +3970,6 @@ function clearUrlParams(names) {
         hidden.value = el.value;
       }
       form.appendChild(hidden);
-    });
-  }
-  if (inboxSaveButton) {
-    inboxSaveButton.addEventListener('click', function (event) {
-      // The connector editor is a sub-view with its own form and its own Save
-      // target: leave those alone.
-      var inConnectorEditor = dlg.classList.contains('inbox-settings--subview') &&
-        dlg.querySelector('.inbox-subview.active[data-inbox-subview=connectors]');
-      if (inConnectorEditor) {
-        return;
-      }
-      event.preventDefault();
-      inboxSubmitting = true;
-      syncAutoActionsToMainForm();
-      syncStagedKeyRoles();
-      form.requestSubmit();
     });
   }
   var editAliasList = document.getElementById('inbox-alias-list');
@@ -4014,7 +4013,10 @@ function clearUrlParams(names) {
       save: document.getElementById('inbox-alias-editor-save'),
       cancel: document.getElementById('inbox-alias-editor-cancel')
     },
-    onChange: refreshEditSender
+    onChange: refreshEditSender,
+    onInvalid: function () {
+      dlg.querySelector('[data-inbox-tab=aliases]').click();
+    }
   });
 
   function escapeConnector(value) {
@@ -5338,10 +5340,7 @@ function bindInboxSettingsShell(dlg) {
     }
     var inboxSave = dlg.querySelector('#inbox-edit-save');
     if (inboxSave) {
-      // Save is always shown; the click handler (bound once) submits the single
-      // main inbox-edit form, mirroring the delivery auto-actions and any staged
-      // Clients & Access role changes onto it. The connectors tab keeps the
-      // main-form target so a Save there commits auto-actions too.
+      // Returning to a tab restores the main form as the footer Save target.
       inboxSave.hidden = false;
       inboxSave.textContent = 'Save';
       inboxSave.setAttribute('form', 'inbox-edit-form');
@@ -7690,14 +7689,105 @@ function generateBearerSecret() {
   });
 
   /* The Feedback button lives in the signed-in header and opens the shared
-     feedback dialog, which points users at the project mailbox. It is a plain
-     mailto link, so there is no request to send. */
+     feedback dialog. Reopening after a successful send restores the form. */
   var feedbackOpen = document.getElementById('feedback-open');
   var feedbackDialog = document.getElementById('feedback-dialog');
+  var feedbackForm = document.getElementById('feedback-form');
+  var feedbackThanks;
   if (feedbackOpen && feedbackDialog && typeof feedbackDialog.showModal === 'function') {
-    feedbackOpen.addEventListener('click', function () { feedbackDialog.showModal(); });
+    feedbackOpen.addEventListener('click', function () {
+      if (feedbackThanks) {
+        feedbackThanks.parentNode.replaceChild(feedbackForm, feedbackThanks);
+        feedbackThanks = null;
+      }
+      feedbackDialog.showModal();
+    });
     feedbackDialog.querySelectorAll('[data-close-dialog]').forEach(function (b) {
       b.addEventListener('click', function () { feedbackDialog.close(); });
+    });
+  }
+
+  /* Submit feedback: posts through this server (which relays it to QuollCall)
+     and keeps the typed message on any failure so it can be retried. The
+     submit button is disabled while a request is in flight so a double click
+     cannot send twice. First-time sends can take several seconds while the
+     server computes its proof of work. */
+  if (feedbackForm) {
+    var fbStatus = document.getElementById('feedback-status');
+    var fbSubmit = document.getElementById('feedback-submit');
+    var fbMessage = document.getElementById('feedback-message');
+    var fbCount = document.getElementById('feedback-count');
+    var fbBusy = false;
+    var fbCountUpdate = function () {
+      if (fbCount && fbMessage) { fbCount.textContent = fbMessage.value.length.toLocaleString() + ' / 5,000'; }
+    };
+    if (fbMessage) { fbMessage.addEventListener('input', fbCountUpdate); }
+    var fbSay = function (text, kind) {
+      if (!fbStatus) { return; }
+      fbStatus.textContent = text;
+      fbStatus.className = 'small' + (kind ? ' feedback-' + kind : '');
+    };
+    /* A send that succeeded replaces the form with a short confirmation, so a
+       finished submission never leaves the dialog looking ready to compose. */
+    var fbThank = function () {
+      var thanks = document.createElement('div');
+      thanks.className = 'feedback-thanks';
+      thanks.setAttribute('role', 'status');
+      var head = document.createElement('h3');
+      head.textContent = 'Thanks — your feedback was sent.';
+      var body = document.createElement('p');
+      body.className = 'muted';
+      body.textContent = 'We read every report. Close this window to keep using Mammoth Mail.';
+      var done = document.createElement('div');
+      done.className = 'dialog-actions';
+      var close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'secondary';
+      close.textContent = 'Close';
+      close.addEventListener('click', function () {
+        if (feedbackDialog && typeof feedbackDialog.close === 'function') { feedbackDialog.close(); }
+      });
+      done.appendChild(close);
+      thanks.appendChild(head);
+      thanks.appendChild(body);
+      thanks.appendChild(done);
+      feedbackForm.parentNode.replaceChild(thanks, feedbackForm);
+      feedbackThanks = thanks;
+      if (close.focus) { close.focus(); }
+    };
+    feedbackForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (fbBusy) { return; }
+      if (!fbMessage || !fbMessage.value.trim()) {
+        fbSay('Enter a message.', 'error');
+        if (fbMessage) { fbMessage.focus(); }
+        return;
+      }
+      fbBusy = true;
+      if (fbSubmit) { fbSubmit.disabled = true; fbSubmit.textContent = 'Sending…'; }
+      fbSay('Sending your feedback. The first message from this server can take up to a minute.', '');
+      fetch(feedbackForm.action, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Accept': 'application/json' },
+        body: new URLSearchParams(new FormData(feedbackForm))
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (body) { return { ok: res.ok, body: body }; });
+      }).then(function (r) {
+        if (r.ok && r.body && r.body.ok) {
+          feedbackForm.reset();
+          fbCountUpdate();
+          fbSay('', '');
+          if (feedbackDialog.open) { fbThank(); }
+          return;
+        }
+        fbSay((r.body && r.body.error) || 'Your feedback could not be sent. Your message is kept so you can try again.', 'error');
+      }).catch(function () {
+        fbSay('Delivery could not be confirmed. Your message may already have been received; check before sending it again.', 'error');
+      }).then(function () {
+        fbBusy = false;
+        if (fbSubmit) { fbSubmit.disabled = false; fbSubmit.textContent = 'Submit feedback'; }
+      });
     });
   }
 

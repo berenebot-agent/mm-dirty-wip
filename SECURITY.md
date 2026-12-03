@@ -57,7 +57,7 @@ closed as accepted, so please check here before spending effort on one.
 
 ### Webhook sender identity is not authenticated by the approval address checks
 
-**Status:** accepted Low risk — decisions `D058`, `D059` and `D133` in `docs/DECISIONS.md`.
+**Status:** accepted Low risk — decisions `D058`, `D059` and `D133` in `docs/maintainers/DECISIONS.md`.
 
 The approval workflow compares the message MIME `From:` with the nominated
 approver. The transport envelope sender is recorded as relay metadata but is not
@@ -104,7 +104,7 @@ decision to change approval behaviour.
 
 ### Forwarded webhook envelope metadata is relay-supplied, not attested
 
-**Status:** accepted risk — decision `D066` in `docs/DECISIONS.md`.
+**Status:** accepted risk — decision `D066` in `docs/maintainers/DECISIONS.md`.
 
 An outbound **forward** webhook carries the original transport envelope sender
 and recipient in the `X-Mail-Envelope-From` / `X-Mail-Envelope-To`
@@ -182,7 +182,7 @@ decision to change approval behaviour.
 
 ### Legacy ciphertext is rejected on read and the passphrase KDF uses a fixed salt
 
-**Status:** accepted risk — decision `D117` in `docs/DECISIONS.md`, updated by
+**Status:** accepted risk — decision `D117` in `docs/maintainers/DECISIONS.md`, updated by
 the status note at the end of that entry.
 
 Provider credentials are encrypted with AES-GCM under `APP_ENCRYPTION_KEY`.
@@ -223,7 +223,7 @@ details.
 
 If you run Mammoth Mail, keep `APP_ENCRYPTION_KEY` and a filesystem-consistent
 snapshot of `/data` backed up separately, as described in the README's backup
-section. See `docs/DECISIONS.md` for the security model and the
+section. See `docs/maintainers/DECISIONS.md` for the security model and the
 decisions behind it.
 
 The root encryption key is optional to supply. When `APP_ENCRYPTION_KEY` is

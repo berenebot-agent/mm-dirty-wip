@@ -9,7 +9,6 @@
  * is acked only after the inbound handler resolves.
  */
 import crypto from "node:crypto";
-import WebSocket from "ws";
 import type { MammothMailInboundEvent, RelayFrame } from "./types.js";
 
 export type MammothMailRelayOptions = {
@@ -35,12 +34,7 @@ export type MammothMailRelayOptions = {
 };
 
 /** The subset of the WebSocket surface this client uses. */
-export type RelaySocket = {
-  readonly readyState: number;
-  send(data: string): void;
-  close(code?: number, reason?: string): void;
-  on(event: "open" | "message" | "close" | "error", listener: (...args: any[]) => void): unknown;
-};
+export type RelaySocket = Pick<WebSocket, "readyState" | "send" | "close" | "addEventListener" | "binaryType">;
 
 type PendingResult = {
   resolve: (messageId: string) => void;
@@ -54,7 +48,6 @@ const INITIAL_RECONNECT_DELAY_MS = 1_000;
 const HEARTBEAT_INTERVAL_MS = 20_000;
 const COMPLETED_TTL_MS = 10 * 60_000;
 const MAX_COMPLETED = 1024;
-const WS_OPEN = 1;
 
 /** Builds the relay WebSocket URL for a Mammoth Mail base URL. */
 export function websocketUrl(baseUrl: string): string {
@@ -99,9 +92,7 @@ export class MammothMailRelay {
     this.heartbeatIntervalMs = options.heartbeatIntervalMs ?? HEARTBEAT_INTERVAL_MS;
     this.completedTtlMs = options.completedTtlMs ?? COMPLETED_TTL_MS;
     this.maxCompleted = options.maxCompleted ?? MAX_COMPLETED;
-    this.createSocket =
-      options.createSocket ??
-      ((url, init) => new WebSocket(url, init) as unknown as RelaySocket);
+    this.createSocket = options.createSocket ?? ((url, init) => new WebSocket(url, init));
   }
 
   async start(signal: AbortSignal): Promise<void> {
@@ -143,7 +134,7 @@ export class MammothMailRelay {
    */
   async sendText(threadId: string, text: string, replyTo?: string | null): Promise<string> {
     const socket = this.socket;
-    if (!socket || socket.readyState !== WS_OPEN) {
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
       throw new Error("mammothmail: relay is not connected");
     }
     if (!threadId.trim() || !text.trim()) {
@@ -192,6 +183,7 @@ export class MammothMailRelay {
           Authorization: `Bearer ${relayBearer(this.options.gatewayId, this.options.secret)}`,
         },
       });
+      socket.binaryType = "arraybuffer";
       this.socket = socket;
       let settled = false;
       const finish = (error?: Error) => {
@@ -199,6 +191,7 @@ export class MammothMailRelay {
           return;
         }
         settled = true;
+        signal.removeEventListener("abort", abort);
         if (this.socket === socket) {
           this.socket = undefined;
         }
@@ -212,26 +205,24 @@ export class MammothMailRelay {
       const abort = () => socket.close(1000, "connector stopping");
       signal.addEventListener("abort", abort, { once: true });
 
-      socket.on("open", () => {
+      socket.addEventListener("open", () => {
         this.options.onStatus?.("connected");
         socket.send(JSON.stringify({ type: "hello", platform: "email", botId: "mammothmail-openclaw" }));
       });
 
-      socket.on("message", (raw) => {
-        void this.handleFrame(socket, raw.toString()).catch((error) => {
-          socket.close(1011, "frame handling failed");
+      socket.addEventListener("message", ({ data }) => {
+        const raw = typeof data === "string" ? data : Buffer.from(data as ArrayBuffer).toString();
+        void this.handleFrame(socket, raw).catch((error) => {
+          // The WebSocket API accepts 1000 and private-use codes from clients.
+          socket.close(4011, "frame handling failed");
           finish(error instanceof Error ? error : new Error(String(error)));
         });
       });
 
-      socket.on("close", () => {
-        signal.removeEventListener("abort", abort);
-        finish();
-      });
+      socket.addEventListener("close", () => finish());
 
-      socket.on("error", (error) => {
-        signal.removeEventListener("abort", abort);
-        finish(error instanceof Error ? error : new Error(String(error)));
+      socket.addEventListener("error", ({ error, message }) => {
+        finish(error instanceof Error ? error : new Error(message || "WebSocket error"));
       });
     });
   }
@@ -331,7 +322,7 @@ export class MammothMailRelay {
 
   private sendFrame(frame: Record<string, unknown>): void {
     const socket = this.socket;
-    if (!socket || socket.readyState !== WS_OPEN) {
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
       return;
     }
     try {

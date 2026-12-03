@@ -114,6 +114,8 @@ type Server struct {
 	// webauthnLoginLimiter bounds passkey login attempts per source address,
 	// separate from the password limiter so one cannot exhaust the other.
 	webauthnLoginLimiter *limiter
+	// feedbackLimiter bounds feedback submissions per signed-in user.
+	feedbackLimiter *limiter
 	// remoteMailboxSvc is the shared remote-mailbox surface the HTTP layer
 	// dispatches a standalone inbox's operations to. It is built lazily over
 	// the app Service on first use, or installed by cmd/server / a test.
@@ -160,7 +162,8 @@ func New(svc *app.Service, log *slog.Logger) *Server {
 		inboundPerIP:         newConcurrentLimiter(inboundPerIPLimit(conc)),
 		streamLimiter:        newConcurrentLimiter(maxConcurrentLongLived),
 		waitLimiter:          newConcurrentLimiter(maxConcurrentLongLived),
-		webauthnLoginLimiter: newLimiter(svc.Config.LoginLimitPerMinute, time.Minute)}
+		webauthnLoginLimiter: newLimiter(svc.Config.LoginLimitPerMinute, time.Minute),
+		feedbackLimiter:      newLimiter(feedbackPerHour, time.Hour)}
 	// Passkeys require a browser secure context: an https origin, or a loopback
 	// host. A plain-HTTP deployment reached by IP or hostname has no usable
 	// WebAuthn origin, so the service is not built and every passkey ceremony
@@ -245,6 +248,9 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /ui/account/timezone/me", s.withSession(s.withCSRF(s.uiSettingsUserTimezone)))
 	// System administrator plane (new accounts, all invitations).
 	m.HandleFunc("GET /admin", s.withSession(s.adminPlane))
+	m.HandleFunc("GET "+telemetryPath, s.withSession(s.telemetrySettingsGet))
+	m.HandleFunc("POST /ui/admin/telemetry", s.withSession(s.withCSRF(s.uiTelemetryConsent)))
+	m.HandleFunc("POST /ui/feedback", s.withSession(s.withCSRF(s.uiFeedbackSubmit)))
 	m.HandleFunc("POST /ui/admin/invites", s.withSession(s.withCSRF(s.uiAdminCreateInvite)))
 	m.HandleFunc("POST /ui/admin/invites/{id}/send", s.withSession(s.withCSRF(s.uiAdminSendInvite)))
 	m.HandleFunc("POST /ui/admin/invites/{id}/reissue", s.withSession(s.withCSRF(s.uiAdminReissueInvite)))

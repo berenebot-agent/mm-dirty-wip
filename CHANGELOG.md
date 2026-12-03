@@ -8,6 +8,25 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Added
 
+- **Opt-in telemetry and in-app feedback (QuollCall).** The system administrator
+  can choose to share limited installation-wide statistics (configuration
+  counts, send/sync counters and error categories, never content) from a
+  first-run banner or the new **Settings → Privacy & Telemetry** tab. The tab
+  shows a live preview of the payload. Telemetry is off until enabled.
+  `DO_NOT_TRACK=1` forces it off, and consent is asked again if the scope
+  expands. The Feedback dialog keeps its email and GitHub links and adds a
+  **Submit feedback** form relayed through the server. New optional setting:
+  `TELEMETRY_DEPLOYMENT` (the image sets `docker`).
+  See docs/TELEMETRY.md. The feedback form includes basic technical
+  information by default; users can untick the box to exclude it.
+- Shortened the telemetry report disclosure for easier reading.
+- Removed the confirmation toast when telemetry is disabled.
+- **Two telemetry consent modes.** The banner and the Privacy & Telemetry tab
+  now offer **Count my install** (a random install ID, app version and basic
+  platform details; no metrics or error counts) or **Share usage metadata** (the
+  existing full set), with **Don't share data** as a text link. Existing consent keeps its
+  current behaviour. Consent level 1 means install count only; level 2 means usage metadata.
+
 - **Default Reply-To per inbox.** The Identity tab of inbox settings and
   `PATCH /v1/inboxes/{id}` (`reply_to`) set a Reply-To that persists: any send,
   reply, forward or new draft that names none of its own gets it, and the compose
@@ -55,6 +74,13 @@ All notable changes to Mammoth Mail are documented here. This project follows
 - **Mobile inbox layout.** The dashboard shows one compact row per inbox and
   moves connector creation and inbox deletion into inbox settings. The mailbox
   view puts Compose and a collapsible folder picker above the messages.
+
+- **Inbox Save includes the alias being edited.** A complete alias is saved
+  with the inbox settings. An incomplete alias brings you back to the Alias
+  tab to finish or cancel it.
+
+- **Feedback can be sent again.** The thank-you screen appears once per
+  successful send. Reopening Feedback brings up a fresh form.
 
 - **Adding a second OpenClaw connector preserves the first.** Existing default
   connector credentials now move with the default account during promotion.
@@ -384,6 +410,34 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Changed
 
+- **OpenClaw connector builds use a separate host SDK.** The connector lockfile
+  drops the full OpenClaw dependency tree. CI still builds and tests against a
+  pinned OpenClaw host. Source builds now run `npm run setup:sdk` before compiling.
+
+- The OpenClaw connector uses Node's built-in WebSocket client for relay
+  connections, removing its direct npm runtime dependency.
+
+- The Privacy & Telemetry tab keeps consent controls visible and groups
+  reporting details, report contents, the payload preview, and privacy policies
+  into collapsible sections.
+
+- **The telemetry consent banner is two buttons and a text link.** The
+  **View collected data** link and the dismiss (×) button are gone, so the
+  banner carries only **Count my install** and **Share usage metadata**.
+  **Don't Share Data** appears as a text link immediately before the two buttons
+  at the top right of the banner. The payload preview and full disclosure remain on
+  **Settings → Privacy & Telemetry**, and an unanswered banner still keeps
+  telemetry off.
+
+- **The Feedback dialog sends once and then confirms.** The dialog's
+  **Open email** and **Open GitHub** button row is gone; both targets are the
+  links already in the dialog's opening sentence. Submitting the form
+  successfully now replaces it with a short thanks screen with a **Close**
+  button, instead of leaving the compose form open and ready to send again. A
+  failed send still keeps the form and the typed message. The paragraph
+  describing what travels with a submission was removed, since the Privacy &
+  Telemetry tab documents it.
+
 - **Every segmented control on the client-access form is the same height.** The
   domain header rows, the `Domain send` toggle and the `Set all:` header draw
   their ladder as `<button>`s, while the inbox rows draw the same pill from radio
@@ -419,7 +473,7 @@ All notable changes to Mammoth Mail are documented here. This project follows
   tablets get stacked inbox and activity rows, two-line mail rows and dialogs
   that no longer clip; the settings side-nav active item is readable again.
   Button labels are sentence case. No routes, forms or API behaviour changed.
-  Conventions are in `docs/DESIGN.md`.
+  Conventions are in `docs/maintainers/DESIGN.md`.
 
 - **The draft-delete prompt says the deletion is permanent.** Deleting a draft
   from the Drafts list removes the draft and its attachments immediately — there
@@ -527,7 +581,7 @@ All notable changes to Mammoth Mail are documented here. This project follows
   `folder:<id>` label must scope the folder with `folder=` instead; clients
   that read system classifications out of `label_ids` must read `folder_id`.
   This supersedes the unreleased label-first contract; the final model is
-  recorded as **D151** in `docs/DECISIONS.md` and documented in
+  recorded as **D151** in `docs/maintainers/DECISIONS.md` and documented in
   `docs/API.md` §3b.
 
 - Capability discovery is one surface: the inbox. `GET /v1/inboxes/{id}` now

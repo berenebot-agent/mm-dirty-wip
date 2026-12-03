@@ -546,6 +546,8 @@ func isTerminalAppError(err error) bool {
 		"multipart without boundary",
 		"too many mime parts",
 		"mime nesting too deep",
+		"too many header lines",
+		"message header too large",
 	} {
 		if strings.HasPrefix(msg, prefix) {
 			return true

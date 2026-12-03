@@ -1,6 +1,6 @@
 # Agent connectors
 
-Connectors give AI agents and applications access to inboxes. Set them up from an inbox's **Connectors** tab or the **Clients** page. These are separate from [email providers](EMAIL_PROVIDERS.md), which handle receiving and sending mail.
+Connectors give AI agents and applications access to inboxes. Set them up from an inbox's **Connectors** tab or the **Clients** page. These are separate from [email providers](EMAIL-PROVIDERS.md), which handle receiving and sending mail.
 
 ## Choose a connector
 
@@ -133,10 +133,14 @@ The OpenClaw channel plugin is included in this repository but is not yet publis
 
 ```bash
 cd plugins/openclaw/openclaw-plugin
-npm ci && npm run build
+npm ci && npm run setup:sdk && npm run build
 npm pack --pack-destination /tmp
 openclaw plugins install npm-pack:/tmp/mammothmail-openclaw-0.1.0.tgz --accept-capabilities --force
 ```
+
+The build uses a pinned OpenClaw SDK from a separate host installation.
+To build against an existing npm-installed OpenClaw host, set
+`OPENCLAW_SDK_DIR="$(npm root -g)/openclaw"` when running `npm run setup:sdk`.
 
 The plugin requires Node 24.16 or later in the supported 24.x or 26.x ranges. OpenClaw also requires `--force` when installing from a local directory or `npm-pack:` package.
 

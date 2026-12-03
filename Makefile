@@ -1,7 +1,7 @@
 .PHONY: build test test-all smoke vet fmt-tests run fmt dist docs dialmx mx-fixture
 build:
 	./mammothmail-go.sh build ./cmd/server
-# dialmx builds the standalone SMTP receiver (see docs/REMOTE_MX.md).
+# dialmx builds the standalone SMTP receiver (see docs/REMOTE-MX.md).
 dialmx:
 	./mammothmail-go.sh build -buildvcs=false ./dialmx/cmd/receiver
 # mx-fixture builds the receiver binary the launcher RSS test measures. The
@@ -13,18 +13,18 @@ mx-fixture:
 # tests/logs/runs/<run-id>/ (full logs, timings, metadata) and never needs a
 # re-run to dig deeper. See docs/TESTING.md.
 test:
-	./tests/run.sh --unit
+	bash ./tests/run.sh --unit
 # test-all adds the slow gated (smoke) tests.
 test-all:
-	./tests/run.sh --unit --smoke
+	bash ./tests/run.sh --unit --smoke
 smoke:
-	./tests/run.sh --smoke
+	bash ./tests/run.sh --smoke
 vet:
-	./tests/run.sh --vet
+	bash ./tests/run.sh --vet
 # fmt-tests is the CI formatting gate (gofmt -l; fails on output). `fmt` below
 # rewrites files instead, so they stay separate.
 fmt-tests:
-	./tests/run.sh --fmt
+	bash ./tests/run.sh --fmt
 run:
 	./mammothmail-go.sh run ./cmd/server
 fmt:

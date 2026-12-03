@@ -8,6 +8,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev 
 # When it is empty the image records its build timestamp instead, so a deployed
 # container is still identifiable.
 ARG MAIL_BUILD=""
+# MAIL_VERSION is the semantic release version (e.g. 0.1.0-beta.9), set by the
+# release workflow. Telemetry reports it; other builds report MAIL_BUILD.
+ARG MAIL_VERSION=""
 ARG GOPROXY=https://proxy.golang.org,direct
 ENV GOPROXY=$GOPROXY
 WORKDIR /src
@@ -17,7 +20,7 @@ COPY . .
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=1 go build -trimpath -buildvcs=false \
-    -ldflags="-s -w -X main.buildVersion=${MAIL_BUILD:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}" \
+    -ldflags="-s -w -X main.buildVersion=${MAIL_BUILD:-$(date -u +%Y-%m-%dT%H:%M:%SZ)} -X main.releaseVersion=${MAIL_VERSION}" \
     -o /out/mammothmail ./cmd/server
 # The optional included MX edge is managed through persisted receiver settings.
 # Remote receivers use the separate, minimal image in dialmx/Dockerfile.
@@ -39,6 +42,8 @@ COPY LICENSE THIRD_PARTY_NOTICES.md /usr/local/share/doc/mammothmail/
 
 COPY --from=build /out/mammothmail /usr/local/bin/mammothmail
 COPY --from=build /out/mammothmail-mx /usr/local/bin/mammothmail-mx
+# Labels the deployment method in opt-in QuollCall telemetry (docs/TELEMETRY.md).
+ENV TELEMETRY_DEPLOYMENT=docker
 VOLUME ["/data"]
 EXPOSE 8081 8082
 ENTRYPOINT ["/usr/local/bin/mammothmail"]

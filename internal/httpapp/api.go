@@ -1442,6 +1442,7 @@ func (x *stringList) UnmarshalJSON(b []byte) error {
 	return nil
 }
 func (s *Server) apiSend(w http.ResponseWriter, r *http.Request) {
+	s.Service.Usage.APISendRequest()
 	p := principal(r)
 	var in struct {
 		InboxID string `json:"inbox_id"`
@@ -3195,6 +3196,8 @@ func isTerminalInboundError(err error) bool {
 		"empty message",
 		"too many mime parts",
 		"mime nesting too deep",
+		"too many header lines",
+		"message header too large",
 		"invalid envelope json",
 		"multiple raw email parts",
 		"raw email missing",

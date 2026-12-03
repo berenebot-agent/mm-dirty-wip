@@ -25,6 +25,7 @@ import (
 	"github.com/dellarb/mammothmail/internal/logging"
 	"github.com/dellarb/mammothmail/internal/privdrop"
 	"github.com/dellarb/mammothmail/internal/store"
+	"github.com/dellarb/mammothmail/internal/telemetry"
 	"github.com/dellarb/mammothmail/internal/transport/mxdial"
 )
 
@@ -33,6 +34,11 @@ import (
 // binary's own build time, so /healthz always names something an operator can
 // compare with the commit they deployed.
 var buildVersion = ""
+
+// releaseVersion is the semantic release version (e.g. 0.1.0-beta.9), stamped
+// with -ldflags by release builds only. Telemetry reports it when set and
+// falls back to the build identity otherwise.
+var releaseVersion = ""
 
 // buildIdentity resolves the running build's identity.
 func buildIdentity(configured string) string {
@@ -160,6 +166,19 @@ func main() {
 	}
 	svc.Log = log
 	st.SetInboxLogger(log)
+	// Opt-in QuollCall telemetry and feedback. It never blocks startup: with no
+	// recorded consent it does no network, identity, proof or metric work, and a
+	// configuration error only disables telemetry (see docs/TELEMETRY.md).
+	svc.Telemetry = telemetry.New(telemetry.Options{
+		DataDir:    cfg.DataDir,
+		Version:    telemetry.ReportedVersion(releaseVersion, cfg.Build),
+		Deployment: cfg.TelemetryDeployment,
+		Counters:   svc.Usage,
+		Gauges:     st.TelemetryGauges,
+		Log:        log,
+	})
+	svc.Telemetry.Start()
+	defer svc.Telemetry.Stop()
 	dialTLS, err := mxdial.ReceiverTLS(cfg.DialMXCAFile)
 	if err != nil {
 		log.Error("invalid Dial MX TLS configuration", "error", err)
