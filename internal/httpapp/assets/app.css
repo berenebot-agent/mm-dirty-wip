@@ -1047,6 +1047,7 @@ td.actions>form{display:inline-block}
   .access-domain-send-spacer{display:none}
 }
 .compose-cc-line{display:flex;justify-content:space-between;align-items:baseline}
+.compose-recipient-note{margin:12px 0 0;padding:8px 12px;border:1px solid var(--mm-warn-border);border-radius:6px;background:var(--mm-warn-bg);color:var(--mm-warn)}
 .compose-opt-links{display:flex;gap:12px}
 .compose-opt-links .linklike[hidden],#compose-cc[hidden],#compose-bcc[hidden],#compose-replyto[hidden]{display:none}
 .telemetry-banner{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;background:var(--mm-accent-bg);border-color:var(--mm-accent-border)}

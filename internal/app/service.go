@@ -1756,6 +1756,9 @@ type SendInput struct {
 	// From address space. Empty for a web session, system mail or the
 	// principal-free approval path. It is never accepted from API JSON.
 	SenderKeyID string `json:"-"`
+	// SkipRecipientPolicy exempts installation system mail (invitations) from
+	// the inbox's recipient allow list. It is never accepted from API JSON.
+	SkipRecipientPolicy bool `json:"-"`
 	// DraftID, when set, consumes the draft in the same transaction that
 	// enqueues the message. It is never accepted from API JSON.
 	DraftID string `json:"-"`
@@ -1799,6 +1802,9 @@ func (s *Service) setClient(ctx context.Context, p model.Principal, in *SendInpu
 type SendResult struct {
 	Message           model.Message `json:"message"`
 	ProviderMessageID string        `json:"provider_message_id"`
+	// Held is set instead of Message when the inbox's recipient allow list held
+	// the send for approval: it is the draft now awaiting a decision.
+	Held *model.Draft `json:"-"`
 }
 
 // Send enqueues an outbound message into the outbox and returns immediately
@@ -1815,7 +1821,12 @@ func (s *Service) Send(ctx context.Context, p model.Principal, in SendInput, ide
 	if err := s.setClient(ctx, p, &in); err != nil {
 		return SendResult{}, err
 	}
-	return s.sendWithLimit(ctx, p.AccountID, in, idem, true)
+	res, err := s.sendWithLimit(ctx, p.AccountID, in, idem, true)
+	var hold *holdForApproval
+	if errors.As(err, &hold) {
+		return s.holdSend(ctx, p, "", hold.in, hold.in.Attachments)
+	}
+	return res, err
 }
 
 // SendSystemMail enqueues outbound installation mail (currently account
@@ -1827,6 +1838,7 @@ func (s *Service) SendSystemMail(ctx context.Context, accountID, inboxID string,
 	in.InboxID = inboxID
 	in.ClientLabel = "System"
 	in.ClientID = ""
+	in.SkipRecipientPolicy = true
 	return s.send(ctx, accountID, in, "")
 }
 
@@ -2020,6 +2032,11 @@ func (s *Service) sendWithLimit(ctx context.Context, accountID string, in SendIn
 	if subject == "" {
 		return SendResult{}, fmt.Errorf("subject is required (email providers reject a message with an empty subject)")
 	}
+	// The recipient allow list is checked on the final recipients (including a
+	// reply's defaults) of every send that is not an approved request.
+	if err = checkRecipientPolicy(inbox, in, to, cc, bcc, subject); err != nil {
+		return SendResult{}, err
+	}
 	// A missing provider is not fatal: the message is queued and the outbox
 	// worker holds it until a provider is configured for the sending domain.
 	sending, cfgErr := s.Store.SendingConfigForTarget(ctx, accountID, inbox.ID, sendingTarget)
@@ -2169,7 +2186,12 @@ func (s *Service) SendDraft(ctx context.Context, p model.Principal, draftID stri
 	if err := s.setClient(ctx, p, &in); err != nil {
 		return SendResult{}, err
 	}
-	return s.sendDraftCore(ctx, p.AccountID, d, in, idem)
+	res, err := s.sendDraftCore(ctx, p.AccountID, d, in, idem)
+	var hold *holdForApproval
+	if errors.As(err, &hold) {
+		return s.holdSend(ctx, p, draftID, hold.in, in.Attachments)
+	}
+	return res, err
 }
 
 // replayDraftSend returns the message an identical earlier draft-send request

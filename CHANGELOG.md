@@ -8,6 +8,18 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Added
 
+- **Send allow list.** An inbox's **Allow list** tab now has a **Sending**
+  section next to **Receiving**. When it is on, every message sent from the
+  inbox (web UI, API keys and connectors) may only go to listed addresses or
+  domain patterns; the inbox's own addresses and aliases always count. A send
+  to an unlisted address is either blocked (API: 403 `recipient_not_allowed`
+  naming the addresses) or held for approval under the inbox's Approvals mode
+  (API: 202 `held_for_approval` with the draft). Held sends can only be
+  approved by a person, in the web UI or by the approval email. The list and,
+  while it is on, the approver email are Admin-only, so an inbox-owner key
+  cannot lift its own fence. Compose warns about unlisted recipients before
+  Send. New `PATCH /v1/inboxes/{id}` fields: `allowed_recipients`,
+  `recipient_restricted`, `recipient_violation`.
 - **Opt-in telemetry and in-app feedback (QuollCall).** The system administrator
   can choose to share limited installation-wide statistics (configuration
   counts, send/sync counters and error categories, never content) from a

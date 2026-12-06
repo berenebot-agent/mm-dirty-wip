@@ -2562,6 +2562,113 @@
   });
 })();
 
+// initRecipientEditor wires the edit dialog's Sending allow list: a restrict
+// toggle that reveals the list, the list of allowed recipient patterns (posted
+// as repeated allowed_recipient fields) and the block/hold choice.
+function initRecipientEditor() {
+  var restrict = document.getElementById('inbox-recipient-restricted');
+  var section = document.getElementById('inbox-recipient-section');
+  var list = document.getElementById('inbox-recipient-list');
+  var input = document.getElementById('inbox-recipient-input');
+  var addBtn = document.getElementById('inbox-recipient-add');
+  var block = document.getElementById('inbox-recipient-block');
+  var approve = document.getElementById('inbox-recipient-approve');
+  function refresh() {
+    if (section && restrict) {
+      section.hidden = !restrict.checked;
+    }
+    if (!list) {
+      return;
+    }
+    var empty = list.querySelector('.empty');
+    if (list.querySelectorAll('input[name=allowed_recipient]').length === 0) {
+      if (!empty) {
+        var li = document.createElement('li');
+        li.className = 'empty';
+        li.textContent = 'No addresses yet: every send to another address is blocked or held.';
+        list.appendChild(li);
+      }
+    } else if (empty) {
+      empty.remove();
+    }
+  }
+  function add(value) {
+    value = (value || '').trim().toLowerCase();
+    if (!list || !value) {
+      return;
+    }
+    var exists = Array.prototype.some.call(list.querySelectorAll('input[name=allowed_recipient]'), function (el) {
+      return el.value === value;
+    });
+    if (exists) {
+      return;
+    }
+    var li = document.createElement('li');
+    var hidden = document.createElement('input');
+    hidden.type = 'hidden';
+    hidden.name = 'allowed_recipient';
+    hidden.value = value;
+    var label = document.createElement('span');
+    label.className = 'addr';
+    label.textContent = value;
+    var remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'secondary icon-btn';
+    remove.title = 'Remove';
+    remove.setAttribute('aria-label', 'Remove ' + value);
+    remove.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+    remove.addEventListener('click', function () {
+      li.remove();
+      refresh();
+    });
+    li.appendChild(hidden);
+    li.appendChild(label);
+    li.appendChild(remove);
+    list.appendChild(li);
+    refresh();
+  }
+  function addFromInput() {
+    if (!input) {
+      return;
+    }
+    input.value.split(/[\s,;]+/).forEach(add);
+    input.value = '';
+  }
+  if (restrict) {
+    restrict.addEventListener('change', refresh);
+  }
+  if (addBtn) {
+    addBtn.addEventListener('click', addFromInput);
+  }
+  if (input) {
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addFromInput();
+      }
+    });
+  }
+  return {
+    set: function (raw, restricted, violation) {
+      if (list) {
+        list.innerHTML = '';
+      }
+      (raw || '').split(',').forEach(add);
+      if (restrict) {
+        restrict.checked = !!restricted;
+      }
+      if (approve && block) {
+        approve.checked = violation === 'approve';
+        block.checked = !approve.checked;
+      }
+      if (input) {
+        input.value = '';
+      }
+      refresh();
+    }
+  };
+}
+
 // initSenderEditor wires an allow-list editor shared by the add and edit
 // inbox dialogs: a list of allowed addresses, an approver address that is
 // always allowed, and a restrict toggle that reveals the list.
@@ -3913,6 +4020,7 @@ function clearUrlParams(names) {
     mxSection: document.getElementById('inbox-edit-require-auth-section'),
     addBtn: document.getElementById('inbox-sender-add')
   });
+  var recipientEditor = initRecipientEditor();
   // The inbox settings shell owns section navigation and sub-views; see
   // bindInboxSettingsShell.
   var inboxSubmitting = false;
@@ -4971,6 +5079,7 @@ function clearUrlParams(names) {
       editor.setMX(btn.dataset.mx === '1');
       editor.setSenders(btn.dataset.allowed || '', btn.dataset.approverEmail || '');
       editor.clearInput();
+      recipientEditor.set(btn.dataset.recipients || '', btn.dataset.recipientRestricted === '1', btn.dataset.recipientViolation || 'block');
       editPrimary = btn.dataset.address || '';
       editPrimaryName = btn.dataset.name || '';
       editDesired = btn.dataset.defaultSender || '';
@@ -8884,3 +8993,80 @@ document.addEventListener('click', function (e) {
   var i = t.querySelector('input');
   if (i) i.focus();
 });
+
+// Compose send allow list: when the inbox restricts recipients, name any
+// unlisted To/Cc/Bcc address under the form before Send. A blocking inbox
+// disables Send; a holding inbox relabels it "Send for approval". The server
+// enforces the list either way; this only warns early.
+(function () {
+  var form = document.querySelector('form[data-recipient-policy]');
+  if (!form) {
+    return;
+  }
+  var policy;
+  try {
+    policy = JSON.parse(form.getAttribute('data-recipient-policy'));
+  } catch (e) {
+    return;
+  }
+  var note = document.getElementById('compose-recipient-note');
+  var send = form.querySelector('[data-send-button]');
+  var own = (policy.own || []).map(function (a) { return String(a).toLowerCase(); });
+  var allowed = (policy.allowed || []).map(function (a) { return String(a).toLowerCase(); });
+  var hold = policy.violation === 'approve';
+  function matches(pattern, addr) {
+    if (pattern.indexOf('*@') === 0) {
+      var at = addr.lastIndexOf('@');
+      if (at < 0) {
+        return false;
+      }
+      var domain = addr.slice(at + 1);
+      var want = pattern.slice(2);
+      if (want.indexOf('*.') === 0) {
+        var suffix = '.' + want.slice(2);
+        return domain.length > suffix.length && domain.slice(-suffix.length) === suffix;
+      }
+      return domain === want;
+    }
+    return pattern === addr;
+  }
+  function addresses(value) {
+    return (value || '').split(/[,;]/).map(function (part) {
+      var m = part.match(/<([^>]+)>/);
+      return (m ? m[1] : part).trim().toLowerCase();
+    }).filter(function (a) { return a.indexOf('@') > 0; });
+  }
+  function unlisted() {
+    var out = [];
+    ['to', 'cc', 'bcc'].forEach(function (name) {
+      var field = form.querySelector('[name=' + name + ']');
+      addresses(field && field.value).forEach(function (addr) {
+        if (out.indexOf(addr) >= 0 || own.indexOf(addr) >= 0) {
+          return;
+        }
+        if (!allowed.some(function (p) { return matches(p, addr); })) {
+          out.push(addr);
+        }
+      });
+    });
+    return out;
+  }
+  function refresh() {
+    var bad = unlisted();
+    if (note) {
+      note.hidden = bad.length === 0;
+      note.textContent = bad.length === 0 ? '' : 'Unlisted: ' + bad.join(', ') + (bad.length === 1 ? ' isn’t' : ' aren’t') + ' on this inbox’s send allow list.' + (hold ? ' Sending will hold the message for approval.' : ' Remove ' + (bad.length === 1 ? 'it' : 'them') + ' or ask an admin to add ' + (bad.length === 1 ? 'it' : 'them') + '.');
+    }
+    if (send) {
+      send.disabled = !hold && bad.length > 0;
+      send.textContent = hold && bad.length > 0 ? 'Send for approval' : 'Send';
+    }
+  }
+  ['to', 'cc', 'bcc'].forEach(function (name) {
+    var field = form.querySelector('[name=' + name + ']');
+    if (field) {
+      field.addEventListener('input', refresh);
+    }
+  });
+  refresh();
+})();

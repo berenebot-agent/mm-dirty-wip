@@ -117,6 +117,19 @@ const InboxReplyTo = `ALTER TABLE inboxes ADD COLUMN reply_to_json TEXT NOT NULL
 // InboxReplyToHash pins the schema after the inbox Reply-To column.
 const InboxReplyToHash = "8b2b217c34d7520e05744a3d830563c17043d29340f72448f6a1c5ead71e7917"
 
+// InboxRecipientPolicy adds an inbox's outbound recipient allow list: the list
+// itself (JSON array of the same patterns allowed senders use), whether it is
+// enforced, and what a send to an unlisted address does ("block" or "approve").
+// The columns are additive with permissive defaults, so existing inboxes keep
+// sending to anyone. A replay must drop the columns first (ADD COLUMN has no IF
+// NOT EXISTS form), as the lineage-replay tests do alongside deleting the marker.
+const InboxRecipientPolicy = `ALTER TABLE inboxes ADD COLUMN allowed_recipients_json TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE inboxes ADD COLUMN recipient_restricted INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE inboxes ADD COLUMN recipient_violation TEXT NOT NULL DEFAULT 'block';`
+
+// InboxRecipientPolicyHash pins the schema after the recipient policy columns.
+const InboxRecipientPolicyHash = "ac4bca2f86bea6e26700014b9886fe6d972b1e8e48489b66987c68ce063b2aaf"
+
 // Queryer is the read surface shared by a pinned connection and a transaction.
 type Queryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
@@ -138,6 +151,7 @@ func migrations() []migration {
 		{"005", UnreadCountIndexes, UnreadCountIndexesHash},
 		{"006", DraftReplyTo, DraftReplyToHash},
 		{"007", InboxReplyTo, InboxReplyToHash},
+		{"008", InboxRecipientPolicy, InboxRecipientPolicyHash},
 	}
 }
 

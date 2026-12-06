@@ -840,6 +840,11 @@ func (s *Server) handleOutbound(ctx context.Context, wr *socketWriter, h store.H
 			_ = wr.JSON(outboundResult(requestID, false, err.Error(), ""))
 			return
 		}
+		if res.Held != nil {
+			s.Log.Info("relay outbound held by the send allow list", "gateway_id", h.GatewayID, "request_id", requestID, "draft_id", res.Held.ID)
+			_ = wr.JSON(outboundResult(requestID, true, "", res.Held.ID))
+			return
+		}
 		s.Log.Info("relay outbound sent", "gateway_id", h.GatewayID, "request_id", requestID, "message_id", res.Message.ID)
 		_ = wr.JSON(outboundResult(requestID, true, "", res.Message.ID))
 	default:
