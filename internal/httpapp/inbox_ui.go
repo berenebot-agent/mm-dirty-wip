@@ -261,9 +261,6 @@ func (s *Server) renderComposeFlash(w http.ResponseWriter, r *http.Request, p mo
 // (primary first, then managed aliases) and the one to preselect: the requested
 // address when present, otherwise the inbox default, otherwise the primary. A
 // label shows "Name <address>" when the inbox or alias has a display name.
-// heldNotice is shown after a send the inbox's send allow list held.
-const heldNotice = "Held for approval: a recipient isn't on this inbox's send allow list"
-
 // composeRecipientPolicy renders the inbox's send allow list for the compose
 // page, which warns about unlisted recipients before Send. The server enforces
 // the list regardless; this only spares a person a surprise.
@@ -272,7 +269,7 @@ func composeRecipientPolicy(box model.Inbox) string {
 		return ""
 	}
 	own := append([]string{box.Address}, box.Aliases...)
-	b, _ := json.Marshal(map[string]any{"violation": model.NormalizeRecipientViolation(box.RecipientViolation), "allowed": box.AllowedRecipients, "own": own})
+	b, _ := json.Marshal(map[string]any{"allowed": box.AllowedRecipients, "own": own})
 	return string(b)
 }
 
@@ -686,14 +683,10 @@ func (s *Server) uiDraftSave(w http.ResponseWriter, r *http.Request) {
 		if in.ReplyToMessageID == "" {
 			in.ReplyToMessageID = d.ReplyToMessageID
 		}
-		res, err := s.Service.SendDraft(r.Context(), p, draftID, in, "")
+		_, err := s.Service.SendDraft(r.Context(), p, draftID, in, "")
 		if err != nil {
 			s.Log.Error("draft send: enqueue failed", "draft_id", draftID, "inbox_id", box.ID, "error", err)
 			s.uiError(w, err, 400)
-			return
-		}
-		if res.Held != nil {
-			http.Redirect(w, r, "/ui/inboxes/"+box.ID+"/drafts?notice="+url.QueryEscape(heldNotice), 303)
 			return
 		}
 		http.Redirect(w, r, returnTo(r, box.ID, "drafts"), 303)
@@ -1680,17 +1673,13 @@ func replyAllRecipients(m model.Message, box model.Inbox) (string, string) {
 }
 
 func (s *Server) submitMessage(w http.ResponseWriter, r *http.Request, p model.Principal, in app.SendInput, title, formURL, action, cancel string) {
-	res, err := s.Service.Send(r.Context(), p, in, "")
+	_, err := s.Service.Send(r.Context(), p, in, "")
 	if err != nil {
 		s.renderComposeError(w, r, title, formURL, action, cancel, in, err)
 		return
 	}
 	if tok := r.Form.Get("_flash"); tok != "" {
 		s.takeFlash(r, tok)
-	}
-	if res.Held != nil {
-		http.Redirect(w, r, "/ui/inboxes/"+in.InboxID+"/drafts?notice="+url.QueryEscape(heldNotice), 303)
-		return
 	}
 	http.Redirect(w, r, returnTo(r, in.InboxID, "sent"), 303)
 }

@@ -1801,8 +1801,7 @@ func (s *Service) setClient(ctx context.Context, p model.Principal, in *SendInpu
 type SendResult struct {
 	Message           model.Message `json:"message"`
 	ProviderMessageID string        `json:"provider_message_id"`
-	// Held is set instead of Message when the inbox's recipient allow list held
-	// the send for approval: it is the draft now awaiting a decision.
+	// Held is set when replaying a send held before the allow list became block-only.
 	Held *model.Draft `json:"-"`
 }
 
@@ -1821,17 +1820,20 @@ func (s *Service) Send(ctx context.Context, p model.Principal, in SendInput, ide
 		return SendResult{}, err
 	}
 	res, err := s.sendWithLimit(ctx, p.AccountID, in, idem, true)
-	var hold *holdForApproval
-	if errors.As(err, &hold) {
-		return s.holdKeyed(ctx, p, "", hold.in, hold.in.Attachments, idem)
-	}
-	// A retry of a send that was held returns the same held draft.
+	// Keep replays of legacy held sends from enqueuing a second copy.
 	var replay *store.IdempotentHeldError
 	if errors.As(err, &replay) {
 		d, gerr := s.Store.GetDraft(ctx, p, replay.DraftID)
 		if gerr != nil {
 			// The held draft was since sent, rejected or deleted: the key is spent.
 			return SendResult{}, store.ErrConflict
+		}
+		inbox, gerr := s.Store.GetInboxInternal(ctx, p.AccountID, d.InboxID)
+		if gerr != nil {
+			return SendResult{}, gerr
+		}
+		if gerr = checkRecipientPolicy(inbox, d.To, d.CC, d.BCC); gerr != nil {
+			return SendResult{}, gerr
 		}
 		return SendResult{Held: &d}, nil
 	}
@@ -1925,10 +1927,7 @@ func (s *Service) sendWithLimit(ctx context.Context, accountID string, in SendIn
 		// request context is cancelled and a release on it would silently fail,
 		// leaving the key reserved for the stale-lease interval.
 		defer func() {
-			// A held send keeps its key: the caller marks it held once the
-			// draft exists, or releases it if holding fails.
-			var held *holdForApproval
-			if err != nil && !errors.As(err, &held) {
+			if err != nil {
 				relCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 				defer cancel()
 				_ = s.Store.IdempotencyRelease(relCtx, accountID, idem)
@@ -2044,10 +2043,12 @@ func (s *Service) sendWithLimit(ctx context.Context, accountID string, in SendIn
 	if subject == "" {
 		return SendResult{}, fmt.Errorf("subject is required (email providers reject a message with an empty subject)")
 	}
-	// The recipient allow list is checked on the final recipients (including a
-	// reply's defaults) of every send that is not an approved request.
-	if err = checkRecipientPolicy(inbox, in, to, cc, bcc, subject); err != nil {
-		return SendResult{}, err
+	// Apply the current allow list to final recipients, including reply
+	// defaults and recipients frozen by an approval request.
+	if !in.SkipRecipientPolicy {
+		if err = checkRecipientPolicy(inbox, to, cc, bcc); err != nil {
+			return SendResult{}, err
+		}
 	}
 	// A missing provider is not fatal: the message is queued and the outbox
 	// worker holds it until a provider is configured for the sending domain.
@@ -2198,12 +2199,7 @@ func (s *Service) SendDraft(ctx context.Context, p model.Principal, draftID stri
 	if err := s.setClient(ctx, p, &in); err != nil {
 		return SendResult{}, err
 	}
-	res, err := s.sendDraftCore(ctx, p.AccountID, d, in, idem)
-	var hold *holdForApproval
-	if errors.As(err, &hold) {
-		return s.holdKeyed(ctx, p, draftID, hold.in, in.Attachments, idem)
-	}
-	return res, err
+	return s.sendDraftCore(ctx, p.AccountID, d, in, idem)
 }
 
 // replayDraftSend returns the message an identical earlier draft-send request

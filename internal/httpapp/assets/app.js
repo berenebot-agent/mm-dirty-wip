@@ -2582,9 +2582,7 @@ function initRecipientEditor(opts) {
   var list = document.getElementById(names + '-recipient-list');
   var input = document.getElementById(names + '-recipient-input');
   var addBtn = document.getElementById(names + '-recipient-add');
-  var block = document.getElementById(names + '-recipient-block');
-  var approve = document.getElementById(names + '-recipient-approve');
-  var emptyText = (opts && opts.item) || 'No addresses yet: every send to another address is blocked or held.';
+  var emptyText = (opts && opts.item) || 'No addresses yet: every send to another address is blocked.';
   function refresh() {
     if (section && restrict) {
       section.hidden = !restrict.checked;
@@ -2671,17 +2669,13 @@ function initRecipientEditor(opts) {
     });
   }
   return {
-    set: function (raw, restricted, violation) {
+    set: function (raw, restricted) {
       if (list) {
         list.innerHTML = '';
       }
       (raw || '').split(',').forEach(add);
       if (restrict) {
         restrict.checked = !!restricted;
-      }
-      if (approve && block) {
-        approve.checked = violation === 'approve';
-        block.checked = !approve.checked;
       }
       if (input) {
         input.value = '';
@@ -3427,8 +3421,7 @@ function aliasNameByAddress(list) {
     addBtn: document.getElementById('inbox-add-sender-add')
   });
   // The add dialog posts both allow lists to /ui/inboxes, so its Allow list tab
-  // carries the send list too: the same editor, posting allowed_recipient and
-  // the block/hold choice the inbox is created with.
+  // shows the same send list editor.
   var addRecipientEditor = initRecipientEditor({
     names: 'inbox-add',
     item: 'Add an address below to allow sending to it.'
@@ -3486,7 +3479,7 @@ function aliasNameByAddress(list) {
         standaloneForm.reset();
       }
       editor.reset();
-      addRecipientEditor.set('', false, 'block');
+      addRecipientEditor.set('', false);
       refreshAddRequireAuth();
       aliasEditor.reset();
       refreshAddSender();
@@ -5135,7 +5128,7 @@ function clearUrlParams(names) {
       editor.setMX(btn.dataset.mx === '1');
       editor.setSenders(btn.dataset.allowed || '', btn.dataset.approverEmail || '');
       editor.clearInput();
-      recipientEditor.set(btn.dataset.recipients || '', btn.dataset.recipientRestricted === '1', btn.dataset.recipientViolation || 'block');
+      recipientEditor.set(btn.dataset.recipients || '', btn.dataset.recipientRestricted === '1');
       editPrimary = btn.dataset.address || '';
       editPrimaryName = btn.dataset.name || '';
       editDesired = btn.dataset.defaultSender || '';
@@ -9055,9 +9048,8 @@ document.addEventListener('click', function (e) {
 });
 
 // Compose send allow list: when the inbox restricts recipients, name any
-// unlisted To/Cc/Bcc address under the form before Send. A blocking inbox
-// disables Send; a holding inbox relabels it "Send for approval". The server
-// enforces the list either way; this only warns early.
+// unlisted To/Cc/Bcc address under the form and disable Send. The server
+// enforces the list independently.
 (function () {
   var form = document.querySelector('form[data-recipient-policy]');
   if (!form) {
@@ -9073,7 +9065,6 @@ document.addEventListener('click', function (e) {
   var send = form.querySelector('[data-send-button]');
   var own = (policy.own || []).map(function (a) { return String(a).toLowerCase(); });
   var allowed = (policy.allowed || []).map(function (a) { return String(a).toLowerCase(); });
-  var hold = policy.violation === 'approve';
   function matches(pattern, addr) {
     if (pattern.indexOf('*@') === 0) {
       var at = addr.lastIndexOf('@');
@@ -9115,11 +9106,10 @@ document.addEventListener('click', function (e) {
     var bad = unlisted();
     if (note) {
       note.hidden = bad.length === 0;
-      note.textContent = bad.length === 0 ? '' : 'Unlisted: ' + bad.join(', ') + (bad.length === 1 ? ' isn’t' : ' aren’t') + ' on this inbox’s send allow list.' + (hold ? ' Sending will hold the message for approval.' : ' Remove ' + (bad.length === 1 ? 'it' : 'them') + ' or ask an admin to add ' + (bad.length === 1 ? 'it' : 'them') + '.');
+      note.textContent = bad.length === 0 ? '' : 'Unlisted: ' + bad.join(', ') + (bad.length === 1 ? ' isn’t' : ' aren’t') + ' on this inbox’s send allow list. Remove the unlisted addresses or ask an admin to add them.';
     }
     if (send) {
-      send.disabled = !hold && bad.length > 0;
-      send.textContent = hold && bad.length > 0 ? 'Send for approval' : 'Send';
+      send.disabled = bad.length > 0;
     }
   }
   ['to', 'cc', 'bcc'].forEach(function (name) {

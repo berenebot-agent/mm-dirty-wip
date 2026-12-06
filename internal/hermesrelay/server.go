@@ -853,7 +853,7 @@ func (s *Server) handleOutbound(ctx context.Context, wr *socketWriter, h store.H
 			return
 		}
 		if res.Held != nil {
-			s.Log.Info("relay outbound held by the send allow list", "gateway_id", h.GatewayID, "request_id", requestID, "draft_id", res.Held.ID)
+			s.Log.Info("relay outbound replayed a previously held reply", "gateway_id", h.GatewayID, "request_id", requestID, "draft_id", res.Held.ID)
 			_ = wr.JSON(heldResult(requestID, res.Held.ID))
 			return
 		}

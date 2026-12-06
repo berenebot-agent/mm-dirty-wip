@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/dellarb/mammothmail/internal/model"
 )
 
 // TestRecipientPolicyAPI covers the HTTP contract of the send allow list: only
 // an Admin may set it, an inbox-owner key cannot lift it or re-point the
-// approver while it is on, a blocked send answers 403 recipient_not_allowed
-// naming the address, and a held send answers 202 with the pending draft.
+// approver, a blocked send answers 403 recipient_not_allowed
+// naming the address, including with the legacy approve value.
 func TestRecipientPolicyAPI(t *testing.T) {
 	t.Parallel()
 	svc, h, u, _, box := httpFixture(t)
@@ -23,8 +25,7 @@ func TestRecipientPolicyAPI(t *testing.T) {
 		return apiDo(h, "PATCH", "/v1/inboxes/"+box.ID, key, body).Code
 	}
 
-	// The approver is Admin-only even before the list is on: a key that named
-	// its own approver now would keep it once an admin restricts the inbox.
+	// A mailbox Owner cannot set the approver or the recipient allow list.
 	if code := patch(owner, `{"approver_email":"attacker@evil.test"}`); code != 403 {
 		t.Fatalf("owner key set the approver on an unrestricted inbox: %d", code)
 	}
@@ -61,19 +62,50 @@ func TestRecipientPolicyAPI(t *testing.T) {
 		t.Fatalf("admin set approve: %d", code)
 	}
 	rr = apiDo(h, "POST", "/v1/send", owner, send)
-	var held struct {
-		Queued bool `json:"queued"`
-		Held   bool `json:"held_for_approval"`
-		Draft  struct {
-			ID     string `json:"id"`
-			Status string `json:"status"`
-		} `json:"draft"`
+	if rr.Code != 403 || !strings.Contains(rr.Body.String(), "recipient_not_allowed") {
+		t.Fatalf("legacy approve setting did not block: %d %s", rr.Code, rr.Body.String())
 	}
-	_ = json.Unmarshal(rr.Body.Bytes(), &held)
-	if rr.Code != 202 || held.Queued || !held.Held || held.Draft.ID == "" {
-		t.Fatalf("held send: %d %s", rr.Code, rr.Body.String())
+
+	oneShot := strings.TrimSuffix(send, "}") + `,"action":"request-send"}`
+	rr = apiDo(h, "POST", "/v1/drafts", owner, oneShot)
+	if rr.Code != 403 || !strings.Contains(rr.Body.String(), "recipient_not_allowed") {
+		t.Fatalf("one-shot request: %d %s", rr.Code, rr.Body.String())
 	}
-	if rr = apiDo(h, "POST", "/v1/drafts/"+held.Draft.ID+"/approve", owner, `{}`); rr.Code != 403 || !strings.Contains(rr.Body.String(), "approval_needs_person") {
-		t.Fatalf("owner key approved its own held send: %d %s", rr.Code, rr.Body.String())
+
+	ctx := context.Background()
+	p := model.Principal{AccountID: u.AccountID, Admin: true}
+	d, err := svc.Store.CreateDraft(ctx, p, model.Draft{InboxID: box.ID, To: []string{"stranger@outside.test"}, Subject: "Approval", Text: "body"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := "/v1/drafts/" + d.ID
+	for _, route := range []struct{ method, path, body string }{
+		{"POST", base + "/request-send", "{}"},
+		{"PATCH", base, `{"action":"request-send"}`},
+	} {
+		rr = apiDo(h, route.method, route.path, owner, route.body)
+		if rr.Code != 403 || !strings.Contains(rr.Body.String(), "recipient_not_allowed") {
+			t.Fatalf("%s %s: %d %s", route.method, route.path, rr.Code, rr.Body.String())
+		}
+	}
+
+	if code := patch(admin, `{"allowed_recipients":["stranger@outside.test"]}`); code != 200 {
+		t.Fatalf("allow pending recipient: %d", code)
+	}
+	if rr = apiDo(h, "POST", base+"/request-send", owner, "{}"); rr.Code != 200 {
+		t.Fatalf("request allowed send: %d %s", rr.Code, rr.Body.String())
+	}
+	if code := patch(admin, `{"allowed_recipients":[],"recipient_restricted":true}`); code != 200 {
+		t.Fatalf("tighten list: %d", code)
+	}
+	for _, action := range []string{"/approve", "/send"} {
+		rr = apiDo(h, "POST", base+action, owner, "{}")
+		if rr.Code != 403 || !strings.Contains(rr.Body.String(), "recipient_not_allowed") {
+			t.Fatalf("pending draft %s: %d %s", action, rr.Code, rr.Body.String())
+		}
+	}
+	request, err := svc.Store.GetSendRequestByDraft(ctx, p, d.ID)
+	if err != nil || request.Status != model.SendRequestPending || request.MessageID != "" {
+		t.Fatalf("refused decision changed request: %+v, %v", request, err)
 	}
 }

@@ -598,7 +598,7 @@ func scanFullInbox(row interface{ Scan(...any) error }) (model.Inbox, error) {
 	i.SenderRestricted = restricted != 0
 	i.AllowedRecipients = decodeStrings(allowedRecipients)
 	i.RecipientRestricted = recipientRestricted != 0
-	i.RecipientViolation = model.NormalizeRecipientViolation(i.RecipientViolation)
+	i.RecipientViolation = model.RecipientViolationBlock
 	i.RequireAuthenticated = requireAuth != 0
 	i.AutoMarkReadOnDelivery = autoMarkRead != 0
 	i.Namespace = ns
@@ -938,7 +938,7 @@ func (s *Store) SetInboxRecipientPolicy(ctx context.Context, accountID, inboxID 
 	}
 	if violation != nil {
 		sets = append(sets, "recipient_violation=?")
-		args = append(args, model.NormalizeRecipientViolation(*violation))
+		args = append(args, model.RecipientViolationBlock)
 	}
 	if len(sets) == 0 {
 		return nil

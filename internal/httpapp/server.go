@@ -1137,8 +1137,6 @@ func mapStoreError(w http.ResponseWriter, err error) {
 		// The unlisted addresses are named so a client can tell its operator
 		// exactly which recipient the inbox's send allow list refused.
 		writeJSON(w, 403, map[string]any{"error": notAllowed.Error(), "code": "recipient_not_allowed", "recipients": notAllowed.Recipients})
-	case errors.Is(err, app.ErrApprovalNeedsPerson):
-		writeJSON(w, 403, map[string]string{"error": err.Error(), "code": "approval_needs_person"})
 	case errors.Is(err, store.ErrSenderNotAllowed):
 		writeError(w, 403, "sender not allowed")
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, sql.ErrNoRows):

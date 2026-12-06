@@ -186,9 +186,7 @@ type Inbox struct {
 	// RecipientRestricted enforces AllowedRecipients on every send from the
 	// inbox: web UI, API keys and connectors alike.
 	RecipientRestricted bool `json:"recipient_restricted,omitempty"`
-	// RecipientViolation is what a send to an unlisted address does:
-	// RecipientViolationBlock (refuse it) or RecipientViolationApprove (hold it
-	// for approval under the inbox's Approvals mode).
+	// RecipientViolation reports the send allow list action (block).
 	RecipientViolation string `json:"recipient_violation,omitempty"`
 	// ApproverEmail optionally nominates a person who may authorize draft
 	// sends by email. When set, the approver address is always accepted as an
@@ -344,24 +342,10 @@ func (i Inbox) AllowsSender(address string) bool {
 // Recipient policy outcomes for a send to an address not on the inbox's
 // recipient allow list.
 const (
-	RecipientViolationBlock   = "block"
+	RecipientViolationBlock = "block"
+	// RecipientViolationApprove is accepted as a legacy API input alias for block.
 	RecipientViolationApprove = "approve"
 )
-
-// NormalizeRecipientViolation maps a recipient policy value to its canonical
-// form; anything unrecognized (including empty) is the safe default, block.
-func NormalizeRecipientViolation(v string) string {
-	if strings.EqualFold(strings.TrimSpace(v), RecipientViolationApprove) {
-		return RecipientViolationApprove
-	}
-	return RecipientViolationBlock
-}
-
-// HoldsUnlistedRecipients reports whether a send to an unlisted address is
-// held for approval rather than refused.
-func (i Inbox) HoldsUnlistedRecipients() bool {
-	return NormalizeRecipientViolation(i.RecipientViolation) == RecipientViolationApprove
-}
 
 // UnlistedRecipients returns the addresses (from every list given, lowercased,
 // deduplicated, in order) that the inbox's recipient allow list does not

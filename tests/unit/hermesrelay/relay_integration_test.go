@@ -511,8 +511,7 @@ func TestRelayOutboundUsesDefaultSender(t *testing.T) {
 		t.Fatalf("approval request not flagged as held: %#v", res)
 	}
 
-	// An Owner socket whose reply the send allow list holds is flagged the same
-	// way, so the gateway does not report a held reply as sent.
+	// The allow list refuses an Owner reply without creating a pending draft.
 	if err := st.SetHermesOutboundRole(ctx, u.AccountID, conn.ID, "owner"); err != nil {
 		t.Fatal(err)
 	}
@@ -520,7 +519,7 @@ func TestRelayOutboundUsesDefaultSender(t *testing.T) {
 	if err := st.SetInboxRecipientPolicy(ctx, u.AccountID, box.ID, &[]string{}, &on, &violation); err != nil {
 		t.Fatal(err)
 	}
-	if err := client.writeJSON(map[string]any{"type": "outbound", "requestId": "req-held", "action": map[string]any{"op": "send", "chat_id": thread.ThreadID, "content": "held reply"}}); err != nil {
+	if err := client.writeJSON(map[string]any{"type": "outbound", "requestId": "req-unlisted", "action": map[string]any{"op": "send", "chat_id": thread.ThreadID, "content": "off-list reply"}}); err != nil {
 		t.Fatal(err)
 	}
 	result = nil
@@ -528,12 +527,9 @@ func TestRelayOutboundUsesDefaultSender(t *testing.T) {
 		t.Fatal(err)
 	}
 	res, _ = result["result"].(map[string]any)
-	if res == nil || res["success"] != true || res["held_for_approval"] != true {
-		t.Fatalf("held reply not flagged: %#v", result)
-	}
-	held, err := st.GetDraftInternal(ctx, u.AccountID, res["draft_id"].(string))
-	if err != nil || held.Status != model.DraftStatusPendingApproval {
-		t.Fatalf("held reply draft %+v %v", held, err)
+	errorText, _ := res["error"].(string)
+	if res == nil || res["success"] != false || res["held_for_approval"] != nil || !strings.Contains(errorText, "recipient not allowed") {
+		t.Fatalf("off-list reply was not refused: %#v", result)
 	}
 }
 

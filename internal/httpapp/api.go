@@ -316,9 +316,7 @@ func (s *Server) apiInbox(w http.ResponseWriter, r *http.Request) {
 		if recipientPolicy && !adminOnly(w, p) {
 			return
 		}
-		// The approver can release sends the allow list held, so it is part of
-		// that fence and Admin-only always: a key that named its own approver
-		// while the list was off would keep it once an admin turned the list on.
+		// Only account Admins can delegate draft approvals by email.
 		if in.ApproverEmail != nil && !adminOnly(w, p) {
 			return
 		}
@@ -1585,8 +1583,7 @@ func (s *Server) apiMessageSend(w http.ResponseWriter, r *http.Request, forward 
 
 // writeSendResult keeps every outbound enqueue response and wait behavior identical.
 func (s *Server) writeSendResult(w http.ResponseWriter, r *http.Request, res app.SendResult) {
-	// The inbox's send allow list held the send: nothing is queued, and the
-	// draft awaiting approval is returned instead.
+	// A replay of a legacy hold returns its existing draft.
 	if res.Held != nil {
 		writeJSON(w, http.StatusAccepted, map[string]any{"queued": false, "held_for_approval": true, "draft": res.Held})
 		return

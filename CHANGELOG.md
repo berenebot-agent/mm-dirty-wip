@@ -12,17 +12,10 @@ All notable changes to Mammoth Mail are documented here. This project follows
   section next to **Receiving**. When it is on, every message sent from the
   inbox (web UI, API keys and connectors) may only go to listed addresses or
   domain patterns; the inbox's own addresses and aliases always count. A send
-  to an unlisted address is either blocked (API: 403 `recipient_not_allowed`
-  naming the addresses) or held for approval under the inbox's Approvals mode
-  (API: 202 `held_for_approval` with the draft). Held sends can only be
-  approved by a person, in the web UI or by the approval email. The list and
-  the approver email are Admin-only, so an inbox-owner key cannot lift its own
-  fence. A recipient field holding a comma list is checked address by
-  address. Retrying a held send with the same `Idempotency-Key` returns the
-  same held draft rather than holding a second copy, and a connector reply
-  that is held answers `held_for_approval` with its `draft_id`. Compose warns
-  about unlisted recipients before Send. New `PATCH /v1/inboxes/{id}` fields:
-  `allowed_recipients`, `recipient_restricted`, `recipient_violation`.
+  to an unlisted address returns 403 `recipient_not_allowed` and names the
+  unlisted addresses. The list is Admin-only. Compose warns about unlisted
+  recipients before Send. New `PATCH /v1/inboxes/{id}` fields include
+  `allowed_recipients` and `recipient_restricted`.
   The **Add inbox** dialog's **Allow list** tab carries the same **Sending**
   section, so a new inbox can start fenced in. Opening the tab only moves the
   cursor to an open list; the restriction switches change only when clicked.
@@ -437,11 +430,13 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Changed
 
-- **Only an Admin can set an inbox's approver email.** The approver can
-  release sends the send allow list holds, so an inbox-owner API key now gets
-  403 `admin required` for `approver_email` on `PATCH /v1/inboxes/{id}`, even
-  while the list is off. Set or change the approver as an Admin, in the web UI
-  or with an Admin key.
+- **The send allow list always blocks unlisted recipients.** Legacy
+  `recipient_violation: approve` settings and API writes now mean `block`.
+  Off-list sends return 403 `recipient_not_allowed` instead of 202
+  `held_for_approval`. Browser, API, and email approval all use the current
+  allow list when queueing a pending draft.
+- **Only an Admin can set an inbox's approver email.** An inbox-owner API key
+  gets 403 `admin required` for `approver_email` on `PATCH /v1/inboxes/{id}`.
 
 - **OpenClaw connector builds use a separate host SDK.** The connector lockfile
   drops the full OpenClaw dependency tree. CI still builds and tests against a

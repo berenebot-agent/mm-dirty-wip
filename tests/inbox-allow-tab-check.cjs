@@ -133,9 +133,7 @@ function wireRecipientEditor(names) {
     section: element(names + '-recipient-section'),
     list: element(names + '-recipient-list'),
     input: element(names + '-recipient-input'),
-    add: element(names + '-recipient-add'),
-    block: element(names + '-recipient-block'),
-    approve: element(names + '-recipient-approve')
+    add: element(names + '-recipient-add')
   };
   els.section.hidden = true;
   els.list.className = 'slist';
@@ -215,7 +213,7 @@ function world(prefix, senderOn, recipientOn) {
   const sender = wireSenderEditor(prefix);
   const recipient = wireRecipientEditor(prefix);
   sender.editor.setRestricted(senderOn);
-  recipient.editor.set('', recipientOn, 'block');
+  recipient.editor.set('', recipientOn);
   sender.els.input.focused = false;
   recipient.els.input.focused = false;
   return { sender, recipient };

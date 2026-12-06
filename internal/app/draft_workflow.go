@@ -154,7 +154,7 @@ func (s *Service) RequestSend(ctx context.Context, p model.Principal, draftID st
 	if err != nil {
 		return model.Draft{}, err
 	}
-	if err = blockedDraftRecipients(inbox, d); err != nil {
+	if err = checkRecipientPolicy(inbox, d.To, d.CC, d.BCC); err != nil {
 		return model.Draft{}, err
 	}
 	// A RemoteDraft inbox hands the draft off one-way. The explicit external flag
@@ -356,9 +356,6 @@ func (s *Service) ApproveDraft(ctx context.Context, p model.Principal, draftID, 
 	}
 	if r.Status != model.SendRequestPending {
 		return SendResult{}, store.ErrConflict
-	}
-	if err = s.checkApprovalPolicy(ctx, p, d); err != nil {
-		return SendResult{}, err
 	}
 	atts, err := s.Store.ListDraftAttachments(ctx, p, draftID)
 	if err != nil {

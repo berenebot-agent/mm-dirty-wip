@@ -1065,21 +1065,13 @@ func (s *Store) IdempotencyReserve(ctx context.Context, accountID, key, inboxID,
 	return true, "", nil
 }
 
-// IdempotentHeldError is IdempotencyReserve's answer for a key whose send the
-// inbox's send allow list held for approval: the retry gets the same held
-// draft instead of holding a second copy.
+// IdempotentHeldError is the result for a reservation made when the inbox's
+// send allow list could hold a send for approval.
 type IdempotentHeldError struct {
 	DraftID string
 }
 
 func (e *IdempotentHeldError) Error() string { return "send already held for approval" }
-
-// IdempotencyMarkHeld records that a reserved key's send was held as draftID,
-// so a retry with the same key replays the hold.
-func (s *Store) IdempotencyMarkHeld(ctx context.Context, accountID, key, draftID string) error {
-	_, err := s.write.ExecContext(ctx, `UPDATE outbound_idempotency SET status='held',message_id=? WHERE account_id=? AND idem_key=? AND status='pending'`, draftID, accountID, key)
-	return err
-}
 
 // IdempotencyRelease clears a pending reservation so a failed send can be
 // retried with the same key.

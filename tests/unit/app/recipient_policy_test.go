@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 
@@ -17,7 +18,7 @@ func setRecipientPolicy(t *testing.T, svc *app.Service, accountID, inboxID strin
 	}
 }
 
-// TestRecipientPolicyBlocksUnlistedSends covers the block mode: listed, domain
+// TestRecipientPolicyBlocksUnlistedSends checks all recipients: listed, domain
 // pattern and own addresses go out; any unlisted To, Cc or Bcc refuses the
 // whole send and names the unlisted address. An unrestricted inbox is unaffected.
 func TestRecipientPolicyBlocksUnlistedSends(t *testing.T) {
@@ -40,8 +41,8 @@ func TestRecipientPolicyBlocksUnlistedSends(t *testing.T) {
 		"own address":    {{box.Address}, {"me@outside.test"}},
 	} {
 		res, err := send(tc[0], tc[1], tc[2])
-		if err != nil || res.Held != nil || res.Message.ID == "" {
-			t.Fatalf("%s: want queued, got held=%v err=%v", name, res.Held != nil, err)
+		if err != nil || res.Message.ID == "" {
+			t.Fatalf("%s: want queued, got message=%q err=%v", name, res.Message.ID, err)
 		}
 	}
 	for name, tc := range map[string][3][]string{
@@ -75,105 +76,47 @@ func TestRecipientPolicyBlocksUnlistedSends(t *testing.T) {
 	}
 }
 
-// TestRecipientPolicyHoldsAndOnlyAPersonApproves covers the approve mode: an
-// unlisted send becomes a pending draft, a credential cannot approve it, and
-// a person in the web UI can.
-func TestRecipientPolicyHoldsAndOnlyAPersonApproves(t *testing.T) {
+func TestRecipientPolicyLegacySettingAndSendRetry(t *testing.T) {
 	t.Parallel()
 	svc, u, _, box := testService(t)
 	ctx := context.Background()
-	setRecipientPolicy(t, svc, u.AccountID, box.ID, []string{"me@outside.test"}, model.RecipientViolationApprove)
-	key := model.Principal{AccountID: u.AccountID, MailboxRoles: map[string]string{box.ID: "owner"}}
+	setRecipientPolicy(t, svc, u.AccountID, box.ID, nil, model.RecipientViolationBlock)
 
-	res, err := svc.Send(ctx, key, app.SendInput{InboxID: box.ID, To: []string{"stranger@outside.test"}, Subject: "Alert", Text: "disk full", Attachments: []app.SendAttachment{{Filename: "log.txt", ContentType: "text/plain", Content: []byte("details")}}}, "")
+	// Simulate a database written before the block-only policy.
+	db, err := sql.Open("sqlite3", svc.Store.Path())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Held == nil || res.Message.ID != "" {
-		t.Fatalf("unlisted send was not held: %+v", res)
+	defer db.Close()
+	if _, err = db.ExecContext(ctx, "UPDATE inboxes SET recipient_violation='approve' WHERE id=?", box.ID); err != nil {
+		t.Fatal(err)
 	}
-	if res.Held.Status != model.DraftStatusPendingApproval {
-		t.Fatalf("held draft status %q", res.Held.Status)
-	}
-	atts, err := svc.Store.ListDraftAttachmentsInternal(ctx, u.AccountID, res.Held.ID)
-	if err != nil || len(atts) != 1 || atts[0].Filename != "log.txt" {
-		t.Fatalf("held draft attachments %v err=%v", atts, err)
+	box, err = svc.Store.GetInboxInternal(ctx, u.AccountID, box.ID)
+	if err != nil || box.RecipientViolation != model.RecipientViolationBlock {
+		t.Fatalf("legacy inbox policy = %q, %v", box.RecipientViolation, err)
 	}
 
-	if _, err = svc.ApproveDraft(ctx, key, res.Held.ID, "", model.DecisionMethodAPI, ""); !errors.Is(err, app.ErrApprovalNeedsPerson) {
-		t.Fatalf("credential approved its own held send: %v", err)
-	}
-	session := model.Principal{AccountID: u.AccountID, UserID: u.ID, Admin: true, ViaSession: true}
-	sent, err := svc.ApproveDraft(ctx, session, res.Held.ID, "", model.DecisionMethodUI, "")
-	if err != nil {
-		t.Fatalf("person could not approve the held send: %v", err)
-	}
-	if sent.Message.ID == "" {
-		t.Fatal("approved send was not queued")
-	}
-
-	// A listed send still goes straight out in approve mode.
-	res, err = svc.Send(ctx, key, app.SendInput{InboxID: box.ID, To: []string{"me@outside.test"}, Subject: "Alert", Text: "ok"}, "")
-	if err != nil || res.Held != nil {
-		t.Fatalf("listed send held or failed: held=%v err=%v", res.Held != nil, err)
-	}
-}
-
-// TestRecipientPolicyHeldSendRetry: a retry with the same idempotency key
-// returns the draft the first send was held as, instead of holding (and asking
-// approval for) a second copy that could be approved and sent twice.
-func TestRecipientPolicyHeldSendRetry(t *testing.T) {
-	t.Parallel()
-	svc, u, _, box := testService(t)
-	ctx := context.Background()
-	setRecipientPolicy(t, svc, u.AccountID, box.ID, nil, model.RecipientViolationApprove)
 	key := model.Principal{AccountID: u.AccountID, MailboxRoles: map[string]string{box.ID: "owner"}}
 	in := app.SendInput{InboxID: box.ID, To: []string{"stranger@outside.test"}, Subject: "Alert", Text: "disk full"}
-
-	first, err := svc.Send(ctx, key, in, "retry-key")
-	if err != nil || first.Held == nil {
-		t.Fatalf("first send: held=%v err=%v", first.Held != nil, err)
-	}
-	again, err := svc.Send(ctx, key, in, "retry-key")
-	if err != nil || again.Held == nil || again.Held.ID != first.Held.ID {
-		t.Fatalf("retry: want the same held draft %s, got %+v err=%v", first.Held.ID, again.Held, err)
+	for i := 0; i < 2; i++ {
+		var notAllowed *app.RecipientsNotAllowedError
+		if _, err := svc.Send(ctx, key, in, "retry-key"); !errors.As(err, &notAllowed) {
+			t.Fatalf("attempt %d: want recipient refusal, got %v", i+1, err)
+		}
 	}
 	drafts, err := svc.Store.ListDrafts(ctx, key, box.ID)
-	if err != nil || len(drafts) != 1 {
-		t.Fatalf("retry held a second copy: %d drafts err=%v", len(drafts), err)
+	if err != nil || len(drafts) != 0 {
+		t.Fatalf("refused send created a draft: %d drafts, err=%v", len(drafts), err)
 	}
-	// A different request under the same key is still a conflict.
-	in.Text = "something else"
-	if _, err = svc.Send(ctx, key, in, "retry-key"); err == nil {
-		t.Fatal("a different request reused a held key")
-	}
-}
-
-// TestRecipientPolicyAssistantRequests: an assistant's request to send to an
-// unlisted address fails in block mode and is accepted (for approval) in
-// approve mode.
-func TestRecipientPolicyAssistantRequests(t *testing.T) {
-	t.Parallel()
-	svc, u, _, box := testService(t)
-	ctx := context.Background()
-	asst := model.Principal{AccountID: u.AccountID, MailboxRoles: map[string]string{box.ID: "assistant"}}
-	newDraft := func() model.Draft {
-		d, err := svc.Store.CreateDraft(ctx, asst, model.Draft{InboxID: box.ID, To: []string{"stranger@outside.test"}, Subject: "Hi", Text: "hello"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return d
+	msgs, err := svc.Store.ListOutbox(ctx, key, box.ID, 10)
+	if err != nil || len(msgs) != 0 {
+		t.Fatalf("refused send queued a message: %d messages, err=%v", len(msgs), err)
 	}
 
-	setRecipientPolicy(t, svc, u.AccountID, box.ID, nil, model.RecipientViolationBlock)
-	var notAllowed *app.RecipientsNotAllowedError
-	if _, err := svc.RequestSend(ctx, asst, newDraft().ID, false); !errors.As(err, &notAllowed) {
-		t.Fatalf("block mode accepted an unlisted request: %v", err)
-	}
-	setRecipientPolicy(t, svc, u.AccountID, box.ID, nil, model.RecipientViolationApprove)
-	got, err := svc.RequestSend(ctx, asst, newDraft().ID, false)
-	if err != nil || got.Status != model.DraftStatusPendingApproval {
-		t.Fatalf("approve mode request: status=%q err=%v", got.Status, err)
+	setRecipientPolicy(t, svc, u.AccountID, box.ID, in.To, model.RecipientViolationBlock)
+	sent, err := svc.Send(ctx, key, in, "retry-key")
+	if err != nil || sent.Message.ID == "" {
+		t.Fatalf("retry after updating the list: %q, %v", sent.Message.ID, err)
 	}
 }
 

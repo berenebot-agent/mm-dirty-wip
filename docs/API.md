@@ -1236,6 +1236,10 @@ GET  /v1/send-requests?inbox={id}&active=true
   same fingerprint-checked approval flow and sends only the stored draft. The
   web compose/save Send action returns `409` for a pending draft; use its Review
   Draft approval action instead. Unsaved edits cannot authorize different content.
+- When the inbox's send allow list is enabled, submitting or sending a draft
+  with an unlisted recipient returns `403 recipient_not_allowed`. Approval
+  checks the current list before enqueueing, including for email approvals.
+  A request blocked after submission stays pending until it is resolved.
 - Approval and delivery are separate: approval enqueues a pending message;
   `delivery_status` moves `none` → `pending` → `sent`/`failed`.
 - If the inbox has a configured `approver_email`, `request-send` is external:
