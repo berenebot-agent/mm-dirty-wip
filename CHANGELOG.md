@@ -435,6 +435,9 @@ All notable changes to Mammoth Mail are documented here. This project follows
   Off-list sends return 403 `recipient_not_allowed` instead of 202
   `held_for_approval`. Browser, API, and email approval all use the current
   allow list when queueing a pending draft.
+- **API keys cannot approve their own send requests.** The requesting key
+  gets 403 `approval_needs_person` on `/approve` and pending `/send`. A
+  browser session established with that key also cannot approve the request.
 - **Only an Admin can set an inbox's approver email.** An inbox-owner API key
   gets 403 `admin required` for `approver_email` on `PATCH /v1/inboxes/{id}`.
 

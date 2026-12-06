@@ -6887,3 +6887,17 @@ pending draft in place for cancellation or for a fresh decision after an Admin
 updates the list. Normal draft approval still authorizes drafts whose
 recipients pass the list. Previously queued messages follow the existing
 outbox delivery contract.
+
+
+## D169 — API keys cannot approve their own send requests (2026-12-06)
+
+A pending send request created by an API key requires a different decision
+actor. The shared draft approval path compares the stored requesting key ID
+with the current principal's key ID, including on browser sessions established
+with that key. The API returns `403 approval_needs_person` through both
+`/approve` and `/send` when `/send` would approve a pending draft.
+
+A different Owner credential or the existing email approval path can still
+approve a request. Approved sends continue to use the recipient allow list
+from D168. Direct sends use their existing Owner authorization and recipient
+rules.

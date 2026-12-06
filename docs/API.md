@@ -1231,7 +1231,9 @@ GET  /v1/send-requests?inbox={id}&active=true
   first. Editing a rejected draft returns it to `draft`.
 - `approve` authorizes the exact frozen draft and enqueues it through the
   normal outbound flow. `reject` stores optional feedback and leaves the draft
-  editable.
+  editable. The API key that submitted the request gets
+  `403 approval_needs_person` if it tries to approve via `/approve` or pending
+  `/send`. A browser session established with that key is also refused.
 - An Owner's direct `POST /v1/drafts/{id}/send` on a pending request follows the
   same fingerprint-checked approval flow and sends only the stored draft. The
   web compose/save Send action returns `409` for a pending draft; use its Review

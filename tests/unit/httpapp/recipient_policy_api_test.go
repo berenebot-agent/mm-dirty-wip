@@ -92,7 +92,7 @@ func TestRecipientPolicyAPI(t *testing.T) {
 	if code := patch(admin, `{"allowed_recipients":["stranger@outside.test"]}`); code != 200 {
 		t.Fatalf("allow pending recipient: %d", code)
 	}
-	if rr = apiDo(h, "POST", base+"/request-send", owner, "{}"); rr.Code != 200 {
+	if rr = apiDo(h, "POST", base+"/request-send", admin, "{}"); rr.Code != 200 {
 		t.Fatalf("request allowed send: %d %s", rr.Code, rr.Body.String())
 	}
 	if code := patch(admin, `{"allowed_recipients":[],"recipient_restricted":true}`); code != 200 {
