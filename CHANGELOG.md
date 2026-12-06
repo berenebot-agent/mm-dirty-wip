@@ -20,6 +20,8 @@ All notable changes to Mammoth Mail are documented here. This project follows
   cannot lift its own fence. Compose warns about unlisted recipients before
   Send. New `PATCH /v1/inboxes/{id}` fields: `allowed_recipients`,
   `recipient_restricted`, `recipient_violation`.
+  The **Add inbox** dialog's **Allow list** tab carries the same **Sending**
+  section, so a new inbox can start fenced in.
 - **Opt-in telemetry and in-app feedback (QuollCall).** The system administrator
   can choose to share limited installation-wide statistics (configuration
   counts, send/sync counters and error categories, never content) from a

@@ -79,6 +79,7 @@ jobs:
             node tests/empty-trash-check.cjs
             node tests/release-config-check.cjs
             node tests/feedback-check.cjs
+            node tests/inbox-allow-tab-check.cjs
           } 2>&1 | tee ci-logs/js.log
       # The default run skips the slow gated tests (see tests/support/smoke);
       # they are run explicitly in the smoke step so CI coverage is never
