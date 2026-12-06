@@ -2569,6 +2569,123 @@
   });
 })();
 
+// initRecipientEditor wires a Sending allow list: a restrict toggle that
+// reveals the list, the list of allowed recipient patterns (posted as repeated
+// allowed_recipient fields) and the block/hold choice. The edit dialog's list is
+// the inbox's own; the add dialog's is posted with the new inbox, so opts.names
+// prefixes the element ids (inbox-add rather than the default inbox) and
+// opts.item is the empty-list line it starts with.
+function initRecipientEditor(opts) {
+  var names = (opts && opts.names) || 'inbox';
+  var restrict = document.getElementById(names + '-recipient-restricted');
+  var section = document.getElementById(names + '-recipient-section');
+  var list = document.getElementById(names + '-recipient-list');
+  var input = document.getElementById(names + '-recipient-input');
+  var addBtn = document.getElementById(names + '-recipient-add');
+  var emptyText = (opts && opts.item) || 'No addresses yet: every send to another address is blocked.';
+  function refresh() {
+    if (section && restrict) {
+      section.hidden = !restrict.checked;
+    }
+    if (!list) {
+      return;
+    }
+    var empty = list.querySelector('.empty');
+    if (list.querySelectorAll('input[name=allowed_recipient]').length === 0) {
+      if (!empty) {
+        var li = document.createElement('li');
+        li.className = 'empty';
+        li.textContent = emptyText;
+        list.appendChild(li);
+      }
+    } else if (empty) {
+      empty.remove();
+    }
+  }
+  function add(value) {
+    value = (value || '').trim().toLowerCase();
+    if (!list || !value) {
+      return;
+    }
+    var exists = Array.prototype.some.call(list.querySelectorAll('input[name=allowed_recipient]'), function (el) {
+      return el.value === value;
+    });
+    if (exists) {
+      return;
+    }
+    var li = document.createElement('li');
+    var hidden = document.createElement('input');
+    hidden.type = 'hidden';
+    hidden.name = 'allowed_recipient';
+    hidden.value = value;
+    var label = document.createElement('span');
+    label.className = 'addr';
+    label.textContent = value;
+    var remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'secondary icon-btn';
+    remove.title = 'Remove';
+    remove.setAttribute('aria-label', 'Remove ' + value);
+    remove.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+    remove.addEventListener('click', function () {
+      li.remove();
+      refresh();
+    });
+    li.appendChild(hidden);
+    li.appendChild(label);
+    li.appendChild(remove);
+    list.appendChild(li);
+    refresh();
+  }
+  function addFromInput() {
+    if (!input) {
+      return;
+    }
+    input.value.split(/[\s,;]+/).forEach(add);
+    input.value = '';
+  }
+  // focusInput moves the cursor to the list's entry field when the list is
+  // open, and reports whether it did. It never touches the restriction: the
+  // checkbox is a saved setting and only the admin's click may change it.
+  function focusInput() {
+    if (!input || input.disabled || (section && section.hidden)) {
+      return false;
+    }
+    input.focus();
+    return true;
+  }
+  if (restrict) {
+    restrict.addEventListener('change', refresh);
+  }
+  if (addBtn) {
+    addBtn.addEventListener('click', addFromInput);
+  }
+  if (input) {
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addFromInput();
+      }
+    });
+  }
+  return {
+    set: function (raw, restricted) {
+      if (list) {
+        list.innerHTML = '';
+      }
+      (raw || '').split(',').forEach(add);
+      if (restrict) {
+        restrict.checked = !!restricted;
+      }
+      if (input) {
+        input.value = '';
+      }
+      refresh();
+    },
+    focusInput: focusInput
+  };
+}
+
 // initSenderEditor wires an allow-list editor shared by the add and edit
 // inbox dialogs: a list of allowed addresses, an approver address that is
 // always allowed, and a restrict toggle that reveals the list.
@@ -2739,6 +2856,17 @@ var initSenderEditor = (function () {
       }
     }
 
+    // focusInput moves the cursor to the list's entry field when the list is
+    // open, and reports whether it did. It never touches the restriction: the
+    // checkbox is a saved setting and only the admin's click may change it.
+    function focusInput() {
+      if (!input || input.disabled || !isRestricted()) {
+        return false;
+      }
+      input.focus();
+      return true;
+    }
+
     function approverEdited() {
       var current = Array.prototype.map.call(list.querySelectorAll('input[name=allowed]'), function (i) {
         return i.value;
@@ -2791,6 +2919,7 @@ var initSenderEditor = (function () {
       setRequireAuth: setRequireAuth,
       setMX: setMX,
       clearInput: clearInput,
+      focusInput: focusInput,
       reset: reset
     };
   };
@@ -3291,6 +3420,12 @@ function aliasNameByAddress(list) {
     mxSection: document.getElementById('inbox-add-require-auth-section'),
     addBtn: document.getElementById('inbox-add-sender-add')
   });
+  // The add dialog posts both allow lists to /ui/inboxes, so its Allow list tab
+  // shows the same send list editor.
+  var addRecipientEditor = initRecipientEditor({
+    names: 'inbox-add',
+    item: 'Add an address below to allow sending to it.'
+  });
   var addDomainEl = document.querySelector('#inbox-dialog [name=domain]');
   function refreshAddRequireAuth() {
     var opt = addDomainEl && addDomainEl.options[addDomainEl.selectedIndex];
@@ -3344,6 +3479,7 @@ function aliasNameByAddress(list) {
         standaloneForm.reset();
       }
       editor.reset();
+      addRecipientEditor.set('', false);
       refreshAddRequireAuth();
       aliasEditor.reset();
       refreshAddSender();
@@ -3352,6 +3488,13 @@ function aliasNameByAddress(list) {
       }
       dlg.showModal();
     });
+  }
+  // Opening the Allow list tab puts the cursor in the first open list's entry
+  // field. It never ticks or unticks a restriction; see focusInput.
+  if (dlg) {
+    dlg._onAllowTab = function () {
+      editor.focusInput() || addRecipientEditor.focusInput();
+    };
   }
   var cancel = document.getElementById('inbox-cancel');
   if (cancel) {
@@ -3920,6 +4063,13 @@ function clearUrlParams(names) {
     mxSection: document.getElementById('inbox-edit-require-auth-section'),
     addBtn: document.getElementById('inbox-sender-add')
   });
+  var recipientEditor = initRecipientEditor();
+  // Opening the Allow list tab puts the cursor in the first open list's entry
+  // field. It never ticks or unticks a restriction: those checkboxes are the
+  // inbox's saved settings and are posted on Save.
+  dlg._onAllowTab = function () {
+    editor.focusInput() || recipientEditor.focusInput();
+  };
   // The inbox settings shell owns section navigation and sub-views; see
   // bindInboxSettingsShell.
   var inboxSubmitting = false;
@@ -4978,6 +5128,7 @@ function clearUrlParams(names) {
       editor.setMX(btn.dataset.mx === '1');
       editor.setSenders(btn.dataset.allowed || '', btn.dataset.approverEmail || '');
       editor.clearInput();
+      recipientEditor.set(btn.dataset.recipients || '', btn.dataset.recipientRestricted === '1');
       editPrimary = btn.dataset.address || '';
       editPrimaryName = btn.dataset.name || '';
       editDesired = btn.dataset.defaultSender || '';
@@ -5351,6 +5502,10 @@ function bindInboxSettingsShell(dlg) {
       inboxSave.hidden = false;
       inboxSave.textContent = 'Save';
       inboxSave.setAttribute('form', 'inbox-edit-form');
+    }
+    // The Allow list tab moves the cursor to an open list; see _onAllowTab.
+    if (name === 'allow' && dlg._onAllowTab) {
+      dlg._onAllowTab();
     }
   }
 
@@ -8891,3 +9046,77 @@ document.addEventListener('click', function (e) {
   var i = t.querySelector('input');
   if (i) i.focus();
 });
+
+// Compose send allow list: when the inbox restricts recipients, name any
+// unlisted To/Cc/Bcc address under the form and disable Send. The server
+// enforces the list independently.
+(function () {
+  var form = document.querySelector('form[data-recipient-policy]');
+  if (!form) {
+    return;
+  }
+  var policy;
+  try {
+    policy = JSON.parse(form.getAttribute('data-recipient-policy'));
+  } catch (e) {
+    return;
+  }
+  var note = document.getElementById('compose-recipient-note');
+  var send = form.querySelector('[data-send-button]');
+  var own = (policy.own || []).map(function (a) { return String(a).toLowerCase(); });
+  var allowed = (policy.allowed || []).map(function (a) { return String(a).toLowerCase(); });
+  function matches(pattern, addr) {
+    if (pattern.indexOf('*@') === 0) {
+      var at = addr.lastIndexOf('@');
+      if (at < 0) {
+        return false;
+      }
+      var domain = addr.slice(at + 1);
+      var want = pattern.slice(2);
+      if (want.indexOf('*.') === 0) {
+        var suffix = '.' + want.slice(2);
+        return domain.length > suffix.length && domain.slice(-suffix.length) === suffix;
+      }
+      return domain === want;
+    }
+    return pattern === addr;
+  }
+  function addresses(value) {
+    return (value || '').split(/[,;]/).map(function (part) {
+      var m = part.match(/<([^>]+)>/);
+      return (m ? m[1] : part).trim().toLowerCase();
+    }).filter(function (a) { return a.indexOf('@') > 0; });
+  }
+  function unlisted() {
+    var out = [];
+    ['to', 'cc', 'bcc'].forEach(function (name) {
+      var field = form.querySelector('[name=' + name + ']');
+      addresses(field && field.value).forEach(function (addr) {
+        if (out.indexOf(addr) >= 0 || own.indexOf(addr) >= 0) {
+          return;
+        }
+        if (!allowed.some(function (p) { return matches(p, addr); })) {
+          out.push(addr);
+        }
+      });
+    });
+    return out;
+  }
+  function refresh() {
+    var bad = unlisted();
+    if (note) {
+      note.hidden = bad.length === 0;
+      note.textContent = bad.length === 0 ? '' : 'Unlisted: ' + bad.join(', ') + (bad.length === 1 ? ' isn’t' : ' aren’t') + ' on this inbox’s send allow list. Remove the unlisted addresses or ask an admin to add them.';
+    }
+    if (send) {
+      send.disabled = bad.length > 0;
+    }
+  }
+  ['to', 'cc', 'bcc'].forEach(function (name) {
+    var field = form.querySelector('[name=' + name + ']');
+    if (field) {
+      field.addEventListener('input', refresh);
+    }
+  });
+  refresh();
+})();

@@ -6870,3 +6870,20 @@ Dependabot tracks the dependencies in the connector lockfile. The production
 CI audit checks the plugin's own production dependencies. OpenClaw and its
 bundled npm dependencies need security updates in the build and host
 environments.
+
+
+## D168 — The send allow list blocks unlisted recipients (2026-12-06)
+
+An inbox with a send allow list refuses messages with any unlisted To, Cc or
+Bcc address. The earlier hold mode duplicated draft approval and allowed an
+approval to bypass a recipient restriction. Existing settings and API writes
+using `recipient_violation: approve` now behave as `block`.
+
+The shared send path checks final recipients against the current list before
+enqueueing, including for pending drafts submitted before this change and for
+both browser and email decisions. Refused draft requests return
+`403 recipient_not_allowed` through the API. A refused decision leaves a
+pending draft in place for cancellation or for a fresh decision after an Admin
+updates the list. Normal draft approval still authorizes drafts whose
+recipients pass the list. Previously queued messages follow the existing
+outbox delivery contract.

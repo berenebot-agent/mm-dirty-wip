@@ -566,7 +566,7 @@ func (s *Store) CreateInbox(ctx context.Context, accountID, domainID, localPart,
 // fullInboxSelectCols is the projection every full-inbox read shares. It uses
 // the domain name only for a domain inbox; a standalone inbox carries its own
 // address, so the domain join is a LEFT JOIN and d.name may be NULL.
-const fullInboxSelectCols = `i.id,i.account_id,i.kind,i.domain_id,i.local_part,COALESCE(d.name,''),i.address,i.display_name,i.enabled,i.allowed_senders_json,i.sender_restricted,i.require_authenticated,i.approver_email,i.default_sender,i.trash_retention_days,i.auto_mark_read_on_delivery,i.auto_trash_after_delivery_hours,i.delivery_trigger,i.created_at,i.storage_quota_bytes,i.storage_used_bytes,i.namespace,i.remote_host,i.remote_port,i.remote_username,i.remote_security,i.smtp_host,i.smtp_port,i.smtp_username,i.smtp_security,i.remote_configured,i.remote_sent_copy_enabled,i.remote_sent_copy_folder,i.remote_poll_seconds,i.remote_full_sync_minutes,i.reply_to_json`
+const fullInboxSelectCols = `i.id,i.account_id,i.kind,i.domain_id,i.local_part,COALESCE(d.name,''),i.address,i.display_name,i.enabled,i.allowed_senders_json,i.sender_restricted,i.require_authenticated,i.approver_email,i.default_sender,i.trash_retention_days,i.auto_mark_read_on_delivery,i.auto_trash_after_delivery_hours,i.delivery_trigger,i.created_at,i.storage_quota_bytes,i.storage_used_bytes,i.namespace,i.remote_host,i.remote_port,i.remote_username,i.remote_security,i.smtp_host,i.smtp_port,i.smtp_username,i.smtp_security,i.remote_configured,i.remote_sent_copy_enabled,i.remote_sent_copy_folder,i.remote_poll_seconds,i.remote_full_sync_minutes,i.reply_to_json,i.allowed_recipients_json,i.recipient_restricted,i.recipient_violation`
 
 // scanFullInbox reads one row projected by fullInboxSelectCols. It resolves the
 // address and remote description and never queries further tables. The
@@ -574,14 +574,14 @@ const fullInboxSelectCols = `i.id,i.account_id,i.kind,i.domain_id,i.local_part,C
 // straight into the model.
 func scanFullInbox(row interface{ Scan(...any) error }) (model.Inbox, error) {
 	var i model.Inbox
-	var domain, allowed, created, ns, rhost, ruser, rsec, shost, suser, ssec, sentCopyFolder, replyTo string
-	var enabled, restricted, requireAuth, autoMarkRead, remoteConfigured, sentCopyEnabled int
+	var domain, allowed, created, ns, rhost, ruser, rsec, shost, suser, ssec, sentCopyFolder, replyTo, allowedRecipients string
+	var enabled, restricted, requireAuth, autoMarkRead, remoteConfigured, sentCopyEnabled, recipientRestricted int
 	var rport, sport int
 	var domainID sql.NullString
 	var trashRetention, autoTrashHours, storageQuota sql.NullInt64
 	var storageUsed int64
 	var remotePollSeconds, remoteFullSyncMinutes sql.NullInt64
-	if err := row.Scan(&i.ID, &i.AccountID, &i.Kind, &domainID, &i.LocalPart, &domain, &i.Address, &i.DisplayName, &enabled, &allowed, &restricted, &requireAuth, &i.ApproverEmail, &i.DefaultSender, &trashRetention, &autoMarkRead, &autoTrashHours, &i.DeliveryTrigger, &created, &storageQuota, &storageUsed, &ns, &rhost, &rport, &ruser, &rsec, &shost, &sport, &suser, &ssec, &remoteConfigured, &sentCopyEnabled, &sentCopyFolder, &remotePollSeconds, &remoteFullSyncMinutes, &replyTo); err != nil {
+	if err := row.Scan(&i.ID, &i.AccountID, &i.Kind, &domainID, &i.LocalPart, &domain, &i.Address, &i.DisplayName, &enabled, &allowed, &restricted, &requireAuth, &i.ApproverEmail, &i.DefaultSender, &trashRetention, &autoMarkRead, &autoTrashHours, &i.DeliveryTrigger, &created, &storageQuota, &storageUsed, &ns, &rhost, &rport, &ruser, &rsec, &shost, &sport, &suser, &ssec, &remoteConfigured, &sentCopyEnabled, &sentCopyFolder, &remotePollSeconds, &remoteFullSyncMinutes, &replyTo, &allowedRecipients, &recipientRestricted, &i.RecipientViolation); err != nil {
 		return model.Inbox{}, err
 	}
 	i.DomainID = domainID.String
@@ -596,6 +596,9 @@ func scanFullInbox(row interface{ Scan(...any) error }) (model.Inbox, error) {
 	i.Enabled = enabled != 0
 	i.AllowedSenders = decodeStrings(allowed)
 	i.SenderRestricted = restricted != 0
+	i.AllowedRecipients = decodeStrings(allowedRecipients)
+	i.RecipientRestricted = recipientRestricted != 0
+	i.RecipientViolation = model.RecipientViolationBlock
 	i.RequireAuthenticated = requireAuth != 0
 	i.AutoMarkReadOnDelivery = autoMarkRead != 0
 	i.Namespace = ns
@@ -911,6 +914,41 @@ func (s *Store) SetInboxAllowedSenders(ctx context.Context, accountID, inboxID s
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// SetInboxRecipientPolicy replaces an inbox's outbound recipient allow list
+// and its enforcement settings. Each nil argument leaves that part unchanged.
+func (s *Store) SetInboxRecipientPolicy(ctx context.Context, accountID, inboxID string, recipients *[]string, restricted *bool, violation *string) error {
+	sets := []string{}
+	args := []any{}
+	if recipients != nil {
+		list := *recipients
+		if list == nil {
+			list = []string{}
+		}
+		sets = append(sets, "allowed_recipients_json=?")
+		args = append(args, jsonString(list))
+	}
+	if restricted != nil {
+		sets = append(sets, "recipient_restricted=?")
+		args = append(args, boolInt(*restricted))
+	}
+	if violation != nil {
+		sets = append(sets, "recipient_violation=?")
+		args = append(args, model.RecipientViolationBlock)
+	}
+	if len(sets) == 0 {
+		return nil
+	}
+	args = append(args, inboxID, accountID)
+	res, err := s.write.ExecContext(ctx, `UPDATE inboxes SET `+strings.Join(sets, ",")+` WHERE id=? AND account_id=?`, args...)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
 	return nil

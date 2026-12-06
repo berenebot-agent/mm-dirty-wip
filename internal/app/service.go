@@ -15,7 +15,6 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
-	"net/mail"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -1756,6 +1755,9 @@ type SendInput struct {
 	// From address space. Empty for a web session, system mail or the
 	// principal-free approval path. It is never accepted from API JSON.
 	SenderKeyID string `json:"-"`
+	// SkipRecipientPolicy exempts installation system mail (invitations) from
+	// the inbox's recipient allow list. It is never accepted from API JSON.
+	SkipRecipientPolicy bool `json:"-"`
 	// DraftID, when set, consumes the draft in the same transaction that
 	// enqueues the message. It is never accepted from API JSON.
 	DraftID string `json:"-"`
@@ -1799,6 +1801,8 @@ func (s *Service) setClient(ctx context.Context, p model.Principal, in *SendInpu
 type SendResult struct {
 	Message           model.Message `json:"message"`
 	ProviderMessageID string        `json:"provider_message_id"`
+	// Held is set when replaying a send held before the allow list became block-only.
+	Held *model.Draft `json:"-"`
 }
 
 // Send enqueues an outbound message into the outbox and returns immediately
@@ -1815,7 +1819,25 @@ func (s *Service) Send(ctx context.Context, p model.Principal, in SendInput, ide
 	if err := s.setClient(ctx, p, &in); err != nil {
 		return SendResult{}, err
 	}
-	return s.sendWithLimit(ctx, p.AccountID, in, idem, true)
+	res, err := s.sendWithLimit(ctx, p.AccountID, in, idem, true)
+	// Keep replays of legacy held sends from enqueuing a second copy.
+	var replay *store.IdempotentHeldError
+	if errors.As(err, &replay) {
+		d, gerr := s.Store.GetDraft(ctx, p, replay.DraftID)
+		if gerr != nil {
+			// The held draft was since sent, rejected or deleted: the key is spent.
+			return SendResult{}, store.ErrConflict
+		}
+		inbox, gerr := s.Store.GetInboxInternal(ctx, p.AccountID, d.InboxID)
+		if gerr != nil {
+			return SendResult{}, gerr
+		}
+		if gerr = checkRecipientPolicy(inbox, d.To, d.CC, d.BCC); gerr != nil {
+			return SendResult{}, gerr
+		}
+		return SendResult{Held: &d}, nil
+	}
+	return res, err
 }
 
 // SendSystemMail enqueues outbound installation mail (currently account
@@ -1827,6 +1849,7 @@ func (s *Service) SendSystemMail(ctx context.Context, accountID, inboxID string,
 	in.InboxID = inboxID
 	in.ClientLabel = "System"
 	in.ClientID = ""
+	in.SkipRecipientPolicy = true
 	return s.send(ctx, accountID, in, "")
 }
 
@@ -2019,6 +2042,13 @@ func (s *Service) sendWithLimit(ctx context.Context, accountID string, in SendIn
 	// unaffected.
 	if subject == "" {
 		return SendResult{}, fmt.Errorf("subject is required (email providers reject a message with an empty subject)")
+	}
+	// Apply the current allow list to final recipients, including reply
+	// defaults and recipients frozen by an approval request.
+	if !in.SkipRecipientPolicy {
+		if err = checkRecipientPolicy(inbox, to, cc, bcc); err != nil {
+			return SendResult{}, err
+		}
 	}
 	// A missing provider is not fatal: the message is queued and the outbox
 	// worker holds it until a provider is configured for the sending domain.
@@ -3003,14 +3033,17 @@ func cleanAddresses(in []string) ([]string, error) {
 		if mailparse.HasControlChars(v) {
 			return nil, fmt.Errorf("address contains control characters")
 		}
-		if a, err := mail.ParseAddress(v); err == nil {
-			v = strings.ToLower(a.Address)
-		} else {
-			v = strings.ToLower(v)
+		// One field may hold a comma list. Each address is kept on its own so
+		// the send allow list and the provider see the same recipients.
+		addrs, ok := model.RecipientAddresses(v)
+		if !ok && strings.ContainsAny(v, ",;") {
+			return nil, fmt.Errorf("invalid recipient address: %q", v)
 		}
-		if v != "" && !seen[v] {
-			seen[v] = true
-			out = append(out, v)
+		for _, a := range addrs {
+			if !seen[a] {
+				seen[a] = true
+				out = append(out, a)
+			}
 		}
 	}
 	return out, nil

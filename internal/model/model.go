@@ -178,6 +178,16 @@ type Inbox struct {
 	// has no effect on webhook providers, which carry no auth evidence, and is
 	// only meaningful alongside SenderRestricted.
 	RequireAuthenticated bool `json:"require_authenticated,omitempty"`
+	// AllowedRecipients is the outbound allow list: the addresses (same
+	// patterns as AllowedSenders) every message sent from this inbox may go to
+	// when RecipientRestricted is set. The inbox's own address and aliases are
+	// always allowed.
+	AllowedRecipients []string `json:"allowed_recipients,omitempty"`
+	// RecipientRestricted enforces AllowedRecipients on every send from the
+	// inbox: web UI, API keys and connectors alike.
+	RecipientRestricted bool `json:"recipient_restricted,omitempty"`
+	// RecipientViolation reports the send allow list action (block).
+	RecipientViolation string `json:"recipient_violation,omitempty"`
 	// ApproverEmail optionally nominates a person who may authorize draft
 	// sends by email. When set, the approver address is always accepted as an
 	// inbound sender for this inbox regardless of AllowedSenders.
@@ -323,6 +333,83 @@ func (i Inbox) AllowsSender(address string) bool {
 	}
 	for _, allowed := range i.AllowedSenders {
 		if MatchAllowedSender(allowed, address) {
+			return true
+		}
+	}
+	return false
+}
+
+// Recipient policy outcomes for a send to an address not on the inbox's
+// recipient allow list.
+const (
+	RecipientViolationBlock = "block"
+	// RecipientViolationApprove is accepted as a legacy API input alias for block.
+	RecipientViolationApprove = "approve"
+)
+
+// UnlistedRecipients returns the addresses (from every list given, lowercased,
+// deduplicated, in order) that the inbox's recipient allow list does not
+// permit. It is empty when the restriction is off. The inbox's own address and
+// aliases are always permitted.
+func (i Inbox) UnlistedRecipients(lists ...[]string) []string {
+	if !i.RecipientRestricted {
+		return nil
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, list := range lists {
+		for _, raw := range list {
+			addrs, ok := RecipientAddresses(raw)
+			for _, addr := range addrs {
+				if seen[addr] {
+					continue
+				}
+				seen[addr] = true
+				// An entry that is not an address (or a list of them) is never
+				// matched: a domain pattern looks only after the last "@", so
+				// "evil@bad.test, x@ok.test" would otherwise pass as ok.test.
+				if !ok || !i.allowsRecipient(addr) {
+					out = append(out, addr)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// RecipientAddresses reads one recipient field: an address, "Name <address>",
+// or a comma- or semicolon-separated list of either. It returns the lowercased
+// addresses and true. A field that does not parse comes back whole (trimmed and
+// lowercased) with false; an empty field returns nothing.
+func RecipientAddresses(raw string) ([]string, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, true
+	}
+	if a, err := mail.ParseAddress(raw); err == nil {
+		return []string{strings.ToLower(a.Address)}, true
+	}
+	if list, err := mail.ParseAddressList(strings.ReplaceAll(raw, ";", ",")); err == nil {
+		out := make([]string, 0, len(list))
+		for _, a := range list {
+			out = append(out, strings.ToLower(a.Address))
+		}
+		return out, true
+	}
+	return []string{strings.ToLower(raw)}, false
+}
+
+func (i Inbox) allowsRecipient(addr string) bool {
+	if strings.EqualFold(addr, i.Address) {
+		return true
+	}
+	for _, alias := range i.Aliases {
+		if strings.EqualFold(addr, alias) {
+			return true
+		}
+	}
+	for _, allowed := range i.AllowedRecipients {
+		if MatchAllowedSender(allowed, addr) {
 			return true
 		}
 	}

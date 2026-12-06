@@ -8,6 +8,17 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Added
 
+- **Send allow list.** An inbox's **Allow list** tab now has a **Sending**
+  section next to **Receiving**. When it is on, every message sent from the
+  inbox (web UI, API keys and connectors) may only go to listed addresses or
+  domain patterns; the inbox's own addresses and aliases always count. A send
+  to an unlisted address returns 403 `recipient_not_allowed` and names the
+  unlisted addresses. The list is Admin-only. Compose warns about unlisted
+  recipients before Send. New `PATCH /v1/inboxes/{id}` fields include
+  `allowed_recipients` and `recipient_restricted`.
+  The **Add inbox** dialog's **Allow list** tab carries the same **Sending**
+  section, so a new inbox can start fenced in. Opening the tab only moves the
+  cursor to an open list; the restriction switches change only when clicked.
 - **Opt-in telemetry and in-app feedback (QuollCall).** The system administrator
   can choose to share limited installation-wide statistics (configuration
   counts, send/sync counters and error categories, never content) from a
@@ -418,6 +429,14 @@ All notable changes to Mammoth Mail are documented here. This project follows
   still returns 409. See **D155** and `docs/API.md` §9.
 
 ### Changed
+
+- **The send allow list always blocks unlisted recipients.** Legacy
+  `recipient_violation: approve` settings and API writes now mean `block`.
+  Off-list sends return 403 `recipient_not_allowed` instead of 202
+  `held_for_approval`. Browser, API, and email approval all use the current
+  allow list when queueing a pending draft.
+- **Only an Admin can set an inbox's approver email.** An inbox-owner API key
+  gets 403 `admin required` for `approver_email` on `PATCH /v1/inboxes/{id}`.
 
 - **OpenClaw connector builds use a separate host SDK.** The connector lockfile
   drops the full OpenClaw dependency tree. CI still builds and tests against a

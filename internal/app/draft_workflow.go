@@ -154,6 +154,9 @@ func (s *Service) RequestSend(ctx context.Context, p model.Principal, draftID st
 	if err != nil {
 		return model.Draft{}, err
 	}
+	if err = checkRecipientPolicy(inbox, d.To, d.CC, d.BCC); err != nil {
+		return model.Draft{}, err
+	}
 	// A RemoteDraft inbox hands the draft off one-way. The explicit external flag
 	// is a LocalApproval intent and does not force a handoff, so an operator
 	// who explicitly asks for external approval on a handoff inbox gets an error

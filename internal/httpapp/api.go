@@ -300,12 +300,54 @@ func (s *Server) apiInbox(w http.ResponseWriter, r *http.Request) {
 			AutoMarkReadOnDelivery *bool              `json:"auto_mark_read_on_delivery"`
 			AutoTrashHours         json.RawMessage    `json:"auto_trash_after_delivery_hours"`
 			DeliveryTrigger        *string            `json:"delivery_trigger"`
+			AllowedRecipients      *[]string          `json:"allowed_recipients"`
+			RecipientRestricted    *bool              `json:"recipient_restricted"`
+			RecipientViolation     *string            `json:"recipient_violation"`
 		}
 		if !decodeJSON(w, r, &in) {
 			return
 		}
 		if (in.Aliases != nil || in.AliasNames != nil) && !adminOnly(w, p) {
 			return
+		}
+		// The send allow list fences what this inbox's credentials may send, so
+		// an inbox-owner key must not be able to lift or widen it.
+		recipientPolicy := in.AllowedRecipients != nil || in.RecipientRestricted != nil || in.RecipientViolation != nil
+		if recipientPolicy && !adminOnly(w, p) {
+			return
+		}
+		// Only account Admins can delegate draft approvals by email.
+		if in.ApproverEmail != nil && !adminOnly(w, p) {
+			return
+		}
+		var recipients *[]string
+		if in.AllowedRecipients != nil {
+			normalized, err := normalizeAllowedSenders(*in.AllowedRecipients)
+			if err != nil {
+				writeError(w, 400, strings.Replace(err.Error(), "sender", "recipient", 1))
+				return
+			}
+			recipients = &normalized
+			// allowed_recipients implies the restriction when recipient_restricted
+			// is absent, as allowed_senders does for the inbound list.
+			if in.RecipientRestricted == nil {
+				inferred := len(normalized) > 0
+				in.RecipientRestricted = &inferred
+			}
+		}
+		if in.RecipientViolation != nil {
+			switch strings.ToLower(strings.TrimSpace(*in.RecipientViolation)) {
+			case model.RecipientViolationBlock, model.RecipientViolationApprove:
+			default:
+				writeError(w, 400, "recipient_violation must be block or approve")
+				return
+			}
+		}
+		if recipientPolicy {
+			if err := s.Service.Store.SetInboxRecipientPolicy(r.Context(), p.AccountID, id, recipients, in.RecipientRestricted, in.RecipientViolation); err != nil {
+				mapStoreError(w, err)
+				return
+			}
 		}
 		if in.ApproverEmail != nil {
 			normalized, err := normalizeApproverEmail(*in.ApproverEmail)
@@ -1541,6 +1583,11 @@ func (s *Server) apiMessageSend(w http.ResponseWriter, r *http.Request, forward 
 
 // writeSendResult keeps every outbound enqueue response and wait behavior identical.
 func (s *Server) writeSendResult(w http.ResponseWriter, r *http.Request, res app.SendResult) {
+	// A replay of a legacy hold returns its existing draft.
+	if res.Held != nil {
+		writeJSON(w, http.StatusAccepted, map[string]any{"queued": false, "held_for_approval": true, "draft": res.Held})
+		return
+	}
 	if r.URL.Query().Get("wait") == "true" {
 		dm, werr := s.Service.WaitForDelivery(r.Context(), principal(r).AccountID, res.Message.ID, 30*time.Second)
 		if werr != nil {
