@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/dellarb/mammothmail/internal/store"
 )
 
 func TestHermesEnvBlock(t *testing.T) {
@@ -121,6 +123,28 @@ func TestDashboardRendersKeyDialog(t *testing.T) {
 	}
 	if !strings.Contains(appStylesheet(t, h), "#key-dialog #key-form>.dialog-actions") {
 		t.Fatal("app.css missing the key dialog sticky-actions layout")
+	}
+	// The role matrix must stay reachable: the address column wraps while the
+	// Domain send and role controls keep their width, and the catch-all icon is
+	// moved after the address, so neither a long address nor a domain on the
+	// sending inbox can push the None/Read/Assistant/Owner controls off screen.
+	keyCSS := appStylesheet(t, h)
+	for _, rule := range []string{
+		".key-matrix td.domain-inbox svg{float:right",
+		".key-matrix .seg label{flex:0 0 auto;white-space:nowrap}",
+		".key-matrix-domainsend-spacer{flex:0 0 auto;white-space:nowrap}",
+	} {
+		if !strings.Contains(keyCSS, rule) {
+			t.Fatalf("app.css missing role-matrix layout rule %q", rule)
+		}
+	}
+	// Standalone inboxes carry their address in a data attribute (an address is
+	// not valid text in a template action) and render it from app.js, so a
+	// regression that drops either half leaves those rows nameless. The seeded
+	// fixture has no standalone inbox, so that half is covered by
+	// TestDashboardRoleMatrixStandaloneAddress.
+	if !strings.Contains(asset, "td.domain-inbox[data-inbox-address]") {
+		t.Fatal("app.js does not fill the standalone inbox address cells")
 	}
 	if strings.Contains(body, "<h2>Hermes Relay</h2>") {
 		t.Fatal("standalone Hermes Relay card should be removed")
@@ -282,5 +306,50 @@ func TestKeyFlashRendersCopyButton(t *testing.T) {
 				t.Fatal("refresh exposed the one-time key again")
 			}
 		})
+	}
+}
+
+// TestDashboardRoleMatrixStandaloneAddress covers the standalone half of the
+// key dialog's role matrix: those rows are not under a domain, so their address
+// cell comes from data-inbox-address (an address is not valid text in a
+// template action) rather than from the template, and app.js renders it.
+func TestDashboardRoleMatrixStandaloneAddress(t *testing.T) {
+	t.Parallel()
+	svc, h, u, _, _ := httpFixture(t)
+	box, err := svc.Store.CreateStandaloneInbox(context.Background(), u.AccountID, store.StandaloneCreate{Address: "benlinux@agent.xiat.net"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookie, _ := uiSession(t, svc, u.ID)
+	req := httptest.NewRequest("GET", "/", nil)
+	req.AddCookie(cookie)
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("dashboard %d", rr.Code)
+	}
+	body := rr.Body.String()
+	start := strings.Index(body, `tbody data-standalone="1"`)
+	if start < 0 {
+		t.Fatal("role matrix has no standalone inbox group")
+	}
+	group := body[start:]
+	if end := strings.Index(group, "</tbody>"); end >= 0 {
+		group = group[:end]
+	}
+	if len(group) > 4000 {
+		t.Fatalf("standalone group runs past its own table (%d bytes)", len(group))
+	}
+	// The row's radio names carry the inbox id, and its address cell carries the
+	// address as data. The address must not sit bare in the cell: a hidden input
+	// or a text node there would mean the cell rendered something of its own.
+	if !strings.Contains(group, `name="role_`+box.ID+`"`) {
+		t.Fatalf("standalone group missing the row for %s", box.ID)
+	}
+	if !strings.Contains(group, `data-inbox-address="benlinux@agent.xiat.net"`) {
+		t.Fatal("standalone inbox row carries no address")
+	}
+	if strings.Contains(group, ">benlinux@agent.xiat.net<") {
+		t.Fatal("standalone inbox address is rendered inside the template instead of from data-inbox-address")
 	}
 }

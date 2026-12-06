@@ -71,6 +71,15 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Fixed
 
+- **The Add client role matrix keeps every column on screen.** A long inbox
+  address, or a domain on the catch-all-sending inbox, could push the
+  None/Read/Assistant/Owner controls past the right edge of the dialog, leaving
+  them unreachable. The address now shrinks and wraps while the Domain send and
+  role controls keep their width, and the catch-all icon sits after the address
+  regardless of how the cell is laid out. Standalone-inbox rows also show their
+  address again: the cell is rendered empty and filled from a data attribute,
+  because the address is not valid text in a template action.
+
 - **Mobile inbox layout.** The dashboard shows one compact row per inbox and
   moves connector creation and inbox deletion into inbox settings. The mailbox
   view puts Compose and a collapsible folder picker above the messages.
