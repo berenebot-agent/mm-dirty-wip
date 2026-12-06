@@ -502,7 +502,7 @@ var schemas = map[string]any{
 		"recipient_restricted":            boolean("Limit every send from the inbox to allowed_recipients (Admin only)."),
 		"recipient_violation":             str("block or approve: refuse, or hold for approval, a send to an unlisted address (Admin only)."),
 		"require_authenticated":           boolean("Require authenticated MX mail."),
-		"approver_email":                  str("Nominated external approval address; empty clears."),
+		"approver_email":                  str("Nominated external approval address (Admin only); empty clears."),
 		"aliases":                         stringList("Replace the inbox alias set."),
 		"alias_names":                     stringMap("Alias address to display name."),
 		"default_sender":                  str("Preselected From address; empty clears to the primary."),

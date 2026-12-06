@@ -375,20 +375,44 @@ func (i Inbox) UnlistedRecipients(lists ...[]string) []string {
 	var out []string
 	for _, list := range lists {
 		for _, raw := range list {
-			addr := strings.ToLower(strings.TrimSpace(raw))
-			if parsed, err := mail.ParseAddress(raw); err == nil {
-				addr = strings.ToLower(parsed.Address)
-			}
-			if addr == "" || seen[addr] {
-				continue
-			}
-			seen[addr] = true
-			if !i.allowsRecipient(addr) {
-				out = append(out, addr)
+			addrs, ok := RecipientAddresses(raw)
+			for _, addr := range addrs {
+				if seen[addr] {
+					continue
+				}
+				seen[addr] = true
+				// An entry that is not an address (or a list of them) is never
+				// matched: a domain pattern looks only after the last "@", so
+				// "evil@bad.test, x@ok.test" would otherwise pass as ok.test.
+				if !ok || !i.allowsRecipient(addr) {
+					out = append(out, addr)
+				}
 			}
 		}
 	}
 	return out
+}
+
+// RecipientAddresses reads one recipient field: an address, "Name <address>",
+// or a comma- or semicolon-separated list of either. It returns the lowercased
+// addresses and true. A field that does not parse comes back whole (trimmed and
+// lowercased) with false; an empty field returns nothing.
+func RecipientAddresses(raw string) ([]string, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, true
+	}
+	if a, err := mail.ParseAddress(raw); err == nil {
+		return []string{strings.ToLower(a.Address)}, true
+	}
+	if list, err := mail.ParseAddressList(strings.ReplaceAll(raw, ";", ",")); err == nil {
+		out := make([]string, 0, len(list))
+		for _, a := range list {
+			out = append(out, strings.ToLower(a.Address))
+		}
+		return out, true
+	}
+	return []string{strings.ToLower(raw)}, false
 }
 
 func (i Inbox) allowsRecipient(addr string) bool {

@@ -2639,30 +2639,15 @@ function initRecipientEditor(opts) {
     input.value.split(/[\s,;]+/).forEach(add);
     input.value = '';
   }
-  // activate opens the send list when the dialog moves the caret to one of the
-  // two entry fields on the Allow list tab: the restriction comes on and the
-  // cursor lands in the field, without adding anything.
-  function activate() {
-    if (restrict) {
-      restrict.checked = true;
-    }
-    refresh();
-    focusInput();
-  }
-  // closeRestriction puts the send list back as it was, for when the dialog
-  // moved the caret to the receiving list on the same tab instead.
-  function closeRestriction() {
-    if (restrict) {
-      restrict.checked = false;
-    }
-    refresh();
-  }
-  // focusInput moves the cursor to the list's entry field without touching the
-  // restriction.
+  // focusInput moves the cursor to the list's entry field when the list is
+  // open, and reports whether it did. It never touches the restriction: the
+  // checkbox is a saved setting and only the admin's click may change it.
   function focusInput() {
-    if (input && !input.disabled) {
-      input.focus();
+    if (!input || input.disabled || (section && section.hidden)) {
+      return false;
     }
+    input.focus();
+    return true;
   }
   if (restrict) {
     restrict.addEventListener('change', refresh);
@@ -2696,8 +2681,6 @@ function initRecipientEditor(opts) {
       }
       refresh();
     },
-    activate: activate,
-    closeRestriction: closeRestriction,
     focusInput: focusInput
   };
 }
@@ -2872,35 +2855,15 @@ var initSenderEditor = (function () {
       }
     }
 
-    // activate is what the inbox dialog calls on a tab that has two entry
-    // fields (the add dialog's receiving allow list opens a sender list and a
-    // send list): turning the restriction on opens that list and puts the
-    // cursor in its field. It runs only when the checkbox is switched on, never
-    // on a click that switched it off.
-    function activate() {
-      if (restrict) {
-        restrict.checked = true;
-      }
-      refreshRestrictVisibility();
-      focusInput();
-    }
-
-    // closeRestriction puts the receiving list back as it was, for when the
-    // dialog moved the caret to the other allow list on the tab instead.
-    function closeRestriction() {
-      if (restrict) {
-        restrict.checked = false;
-      }
-      refreshRestrictVisibility();
-    }
-
-    // focusInput moves the cursor to the list's entry field without touching the
-    // restriction: the caret can reach either allow list on the tab while the
-    // other one stays as it was.
+    // focusInput moves the cursor to the list's entry field when the list is
+    // open, and reports whether it did. It never touches the restriction: the
+    // checkbox is a saved setting and only the admin's click may change it.
     function focusInput() {
-      if (input && !input.disabled) {
-        input.focus();
+      if (!input || input.disabled || !isRestricted()) {
+        return false;
       }
+      input.focus();
+      return true;
     }
 
     function approverEdited() {
@@ -2955,8 +2918,6 @@ var initSenderEditor = (function () {
       setRequireAuth: setRequireAuth,
       setMX: setMX,
       clearInput: clearInput,
-      activate: activate,
-      closeRestriction: closeRestriction,
       focusInput: focusInput,
       reset: reset
     };
@@ -3474,21 +3435,6 @@ function aliasNameByAddress(list) {
     addDomainEl.addEventListener('change', refreshAddRequireAuth);
   }
   var addAliasList = document.getElementById('inbox-add-alias-list');
-  // The Allow list tab holds two entry fields, one per allow list. Each entry
-  // field reports the caret as it takes one, so activation below can move the
-  // cursor back to the list the user was last working in.
-  var caret = '';
-  [
-    ['sender', document.getElementById('inbox-add-sender-input')],
-    ['recipient', document.getElementById('inbox-add-recipient-input')]
-  ].forEach(function (entry) {
-    if (!entry[1]) {
-      return;
-    }
-    entry[1].addEventListener('focus', function () {
-      caret = entry[0];
-    });
-  });
   var addDefault = document.getElementById('inbox-add-default-sender');
   function addPrimary() {
     var localEl = document.querySelector('#inbox-dialog [name=local]');
@@ -3533,8 +3479,7 @@ function aliasNameByAddress(list) {
         standaloneForm.reset();
       }
       editor.reset();
-      addRecipientEditor.reset();
-      caret = '';
+      addRecipientEditor.set('', false, 'block');
       refreshAddRequireAuth();
       aliasEditor.reset();
       refreshAddSender();
@@ -3544,27 +3489,11 @@ function aliasNameByAddress(list) {
       dlg.showModal();
     });
   }
-  // The receiving tab has two entry fields (this inbox's sender allow list and
-  // the send allow list). Switching one on for entry closes the other, so only
-  // the list being filled in is open, and the cursor lands in that list's
-  // field. A list only opens on a switch ON: switching one off leaves the other
-  // as it was.
+  // Opening the Allow list tab puts the cursor in the first open list's entry
+  // field. It never ticks or unticks a restriction; see focusInput.
   if (dlg) {
     dlg._onAllowTab = function () {
-      if (caret === 'sender') {
-        editor.activate();
-        addRecipientEditor.closeRestriction();
-        return;
-      }
-      if (caret === 'recipient') {
-        addRecipientEditor.activate();
-        editor.closeRestriction();
-        return;
-      }
-      // Neither entry field has had the caret yet: the sender list opens for
-      // entry, as it does in the edit dialog.
-      editor.activate();
-      addRecipientEditor.closeRestriction();
+      editor.focusInput() || addRecipientEditor.focusInput();
     };
   }
   var cancel = document.getElementById('inbox-cancel');
@@ -4135,32 +4064,11 @@ function clearUrlParams(names) {
     addBtn: document.getElementById('inbox-sender-add')
   });
   var recipientEditor = initRecipientEditor();
-  // The Allow list tab holds two entry fields, one per allow list, in the add
-  // and the edit dialog alike. Each reports the caret as it takes one, so
-  // switching the tab on can move the cursor back to the list last worked in.
-  var allowCaret = '';
-  [
-    ['sender', document.getElementById('inbox-sender-input')],
-    ['recipient', document.getElementById('inbox-recipient-input')]
-  ].forEach(function (entry) {
-    if (!entry[1]) {
-      return;
-    }
-    entry[1].addEventListener('focus', function () {
-      allowCaret = entry[0];
-    });
-  });
-  // Switching one receiving list on for entry closes the other, so only the list
-  // being filled in is open. A list only opens on a switch ON: switching one off
-  // leaves the other as it was.
+  // Opening the Allow list tab puts the cursor in the first open list's entry
+  // field. It never ticks or unticks a restriction: those checkboxes are the
+  // inbox's saved settings and are posted on Save.
   dlg._onAllowTab = function () {
-    if (allowCaret === 'recipient') {
-      recipientEditor.activate();
-      editor.closeRestriction();
-      return;
-    }
-    editor.activate();
-    recipientEditor.closeRestriction();
+    editor.focusInput() || recipientEditor.focusInput();
   };
   // The inbox settings shell owns section navigation and sub-views; see
   // bindInboxSettingsShell.
@@ -5595,8 +5503,7 @@ function bindInboxSettingsShell(dlg) {
       inboxSave.textContent = 'Save';
       inboxSave.setAttribute('form', 'inbox-edit-form');
     }
-    // A dialog with two entry fields on one tab (the add and edit dialogs' Allow
-    // list) says which list the caret belongs in; see _onAllowTab.
+    // The Allow list tab moves the cursor to an open list; see _onAllowTab.
     if (name === 'allow' && dlg._onAllowTab) {
       dlg._onAllowTab();
     }

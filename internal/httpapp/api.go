@@ -311,18 +311,16 @@ func (s *Server) apiInbox(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// The send allow list fences what this inbox's credentials may send, so
-		// an inbox-owner key must not be able to lift or widen it. While it is on,
-		// the approver is part of that fence too (a key that could name its own
-		// approver could approve its own held sends), so it is Admin-only as well.
+		// an inbox-owner key must not be able to lift or widen it.
 		recipientPolicy := in.AllowedRecipients != nil || in.RecipientRestricted != nil || in.RecipientViolation != nil
 		if recipientPolicy && !adminOnly(w, p) {
 			return
 		}
-		if in.ApproverEmail != nil && !p.Admin {
-			if box, gerr := s.Service.Store.GetInboxInternal(r.Context(), p.AccountID, id); gerr == nil && box.RecipientRestricted {
-				writeError(w, 403, "admin required")
-				return
-			}
+		// The approver can release sends the allow list held, so it is part of
+		// that fence and Admin-only always: a key that named its own approver
+		// while the list was off would keep it once an admin turned the list on.
+		if in.ApproverEmail != nil && !adminOnly(w, p) {
+			return
 		}
 		var recipients *[]string
 		if in.AllowedRecipients != nil {

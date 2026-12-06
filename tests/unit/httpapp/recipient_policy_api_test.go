@@ -23,6 +23,11 @@ func TestRecipientPolicyAPI(t *testing.T) {
 		return apiDo(h, "PATCH", "/v1/inboxes/"+box.ID, key, body).Code
 	}
 
+	// The approver is Admin-only even before the list is on: a key that named
+	// its own approver now would keep it once an admin restricts the inbox.
+	if code := patch(owner, `{"approver_email":"attacker@evil.test"}`); code != 403 {
+		t.Fatalf("owner key set the approver on an unrestricted inbox: %d", code)
+	}
 	if code := patch(owner, `{"recipient_restricted":false}`); code != 403 {
 		t.Fatalf("owner key changed the send allow list: %d", code)
 	}

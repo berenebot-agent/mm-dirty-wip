@@ -2,16 +2,15 @@
 // tab (the sender allow list and the send allow list).
 // Run: node tests/inbox-allow-tab-check.cjs
 //
-// The Go suite cannot see which of the two lists is open at a given moment, nor
-// where the caret lands when the tab is opened. This harness drives the real
-// closures from internal/httpapp/assets/app.js over a minimal DOM stand-in and
-// asserts that:
+// The Go suite cannot see what the dialog does to its checkboxes when the tab is
+// opened. This harness runs the real _onAllowTab handlers and editors from
+// internal/httpapp/assets/app.js over a minimal DOM stand-in and asserts that:
 //
-//   - switching one list's restriction on for entry closes the other list,
-//     so only the list being filled in is open at a time;
-//   - the caret goes to the list the user was last working in when the tab is
-//     activated, and a list that is not the caret's target is not switched on;
-//   - switching a list off leaves the other list as it was;
+//   - opening the tab never ticks or unticks a restriction: those checkboxes
+//     are the inbox's saved settings and are posted on Save;
+//   - the caret lands in the first open list, and in no list when both are off;
+//   - every recipient-editor method app.js calls exists (a missing one throws
+//     before the Add inbox dialog opens);
 //   - the add dialog's send list posts the fields the create handler reads.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -41,8 +40,8 @@ function closureAt(marker) {
 
 // expressionAt returns the source of one function expression (e.g. function
 // initRecipientEditor(){...}), found by its opening braces.
-function expressionAt(marker) {
-  const at = root.indexOf(marker);
+function expressionAt(marker, from = 0) {
+  const at = root.indexOf(marker, from);
   assert.ok(at >= 0, 'marker not found: ' + marker);
   const open = root.indexOf('{', at);
   let depth = 0;
@@ -194,106 +193,66 @@ function wireSenderEditor(prefix) {
   return { els, factory, editor, open };
 }
 
-// --- the add dialog's Allow list tab -------------------------------------
-
-// The tab handler reads the caret tracker, which lives in the dialog closure;
-// the same logic is reproduced here over the two real editors so the behaviour
-// can be asserted without the full dialog DOM.
-function allowTab(world) {
-  const { sender, recipient, caret } = world;
-  if (caret.value === 'sender') {
-    sender.editor.activate();
-    recipient.editor.closeRestriction();
-    return;
+// allowTabHandlers returns the source of each real `dlg._onAllowTab = function
+// () {...}` in app.js, in order: the add dialog's first, then the edit dialog's.
+function allowTabHandlers() {
+  const marker = 'dlg._onAllowTab = function () {';
+  const out = [];
+  for (let at = root.indexOf(marker); at >= 0; at = root.indexOf(marker, at + 1)) {
+    out.push(expressionAt(marker, at));
   }
-  if (caret.value === 'recipient') {
-    recipient.editor.activate();
-    sender.editor.closeRestriction();
-    return;
-  }
-  sender.editor.activate();
-  recipient.editor.closeRestriction();
+  return out;
 }
 
-function addWorld() {
-  const sender = wireSenderEditor('inbox-add');
-  const recipient = wireRecipientEditor('inbox-add');
-  const caret = { value: '' };
-  sender.els.input.addEventListener('focus', () => { caret.value = 'sender'; });
-  recipient.els.input.addEventListener('focus', () => { caret.value = 'recipient'; });
-  return { sender, recipient, caret };
+// runHandler runs one real handler with its two editors bound to the names the
+// dialog closure uses for them.
+function runHandler(src, recipientName, sender, recipient) {
+  const fn = new Function('editor', recipientName, 'return ' + src.replace(/^dlg\._onAllowTab = /, ''))(sender.editor, recipient.editor);
+  fn();
 }
 
-function checkAddTab() {
-  let w = addWorld();
-  // Nothing focused yet: the sender list opens, the send list stays shut, and
-  // the caret lands in the list that is open for entry.
-  allowTab(w);
-  assert.equal(w.sender.open(), true, 'the sender list opens on first visit');
-  assert.equal(w.recipient.open(), false, 'the send list starts closed');
-  assert.equal(w.sender.els.input.focused, true, 'the caret lands in the sender field');
-  assert.equal(w.recipient.els.input.focused, false, 'the closed send field is not focused');
-
-  // The user moves to the send field: the sender list closes, the send list
-  // opens, and only one list is open.
-  w.recipient.els.input.emit('focus');
-  allowTab(w);
-  assert.equal(w.recipient.open(), true, 'the send list opens for the send field');
-  assert.equal(w.sender.open(), false, 'the sender list closes');
-  assert.equal(w.recipient.els.input.focused, true, 'the caret lands in the send field');
-
-  // Coming back to the sender field reopens the sender list and closes sending.
-  w.sender.els.input.emit('focus');
-  allowTab(w);
-  assert.equal(w.sender.open(), true, 'the sender list reopens');
-  assert.equal(w.recipient.open(), false, 'the send list closes again');
-
-  // Switching a list off leaves the other as it was: no list is forced open
-  // behind the user's back by a click that turned one off.
-  w.recipient.els.input.emit('focus');
-  allowTab(w);
-  w.sender.els.input.checked = false;
-  w.sender.els.restrict.checked = true;
-  w.sender.els.restrict.checked = false;
-  w.sender.els.restrict.emit('change');
-  assert.equal(w.recipient.open(), true, 'turning the receiving list off leaves the send list open');
-  assert.equal(w.sender.open(), false, 'the receiving list stays off');
-
-  // A fresh dialog starts with no caret and no list open.
-  w = addWorld();
-  assert.equal(w.sender.open(), false);
-  assert.equal(w.recipient.open(), false);
+function world(prefix, senderOn, recipientOn) {
+  const sender = wireSenderEditor(prefix);
+  const recipient = wireRecipientEditor(prefix);
+  sender.editor.setRestricted(senderOn);
+  recipient.editor.set('', recipientOn, 'block');
+  sender.els.input.focused = false;
+  recipient.els.input.focused = false;
+  return { sender, recipient };
 }
 
-// --- the edit dialog's Allow list tab ------------------------------------
-
-function editWorld() {
-  const sender = wireSenderEditor('inbox');
-  const recipient = wireRecipientEditor('inbox');
-  const caret = { value: '' };
-  sender.els.input.addEventListener('focus', () => { caret.value = 'sender'; });
-  recipient.els.input.addEventListener('focus', () => { caret.value = 'recipient'; });
-  const onTab = function () {
-    if (caret.value === 'recipient') {
-      recipient.editor.activate();
-      sender.editor.closeRestriction();
-      return;
+function checkTabKeepsSettings() {
+  const handlers = allowTabHandlers();
+  assert.equal(handlers.length, 2, 'the add and edit dialogs each have one Allow list handler');
+  const cases = [
+    ['inbox-add', 'addRecipientEditor', handlers[0]],
+    ['inbox', 'recipientEditor', handlers[1]]
+  ];
+  for (const [prefix, recipientName, src] of cases) {
+    for (const [senderOn, recipientOn] of [[false, false], [false, true], [true, false], [true, true]]) {
+      const w = world(prefix, senderOn, recipientOn);
+      runHandler(src, recipientName, w.sender, w.recipient);
+      const label = prefix + ' sender=' + senderOn + ' send=' + recipientOn;
+      assert.equal(w.sender.els.restrict.checked, senderOn, label + ': the receiving restriction is unchanged');
+      assert.equal(w.recipient.els.restrict.checked, recipientOn, label + ': the send restriction is unchanged');
+      assert.equal(w.sender.els.input.focused, senderOn, label + ': the caret lands in an open receiving list first');
+      assert.equal(w.recipient.els.input.focused, !senderOn && recipientOn, label + ': otherwise in an open send list');
     }
-    sender.editor.activate();
-    recipient.editor.activate(false);
-  };
-  return { sender, recipient, caret, onTab };
+  }
 }
 
-function checkEditTab() {
-  const w = editWorld();
-  // Both lists switched on by an earlier visit; the user clicks into sending.
-  w.sender.editor.activate();
-  w.recipient.editor.activate();
-  w.recipient.els.input.emit('focus');
-  w.onTab();
-  assert.equal(w.recipient.open(), true);
-  assert.equal(w.sender.open(), false, 'activating the tab closes the list the caret is not in');
+// checkRecipientEditorCalls fails when app.js calls a recipient-editor method
+// the editor does not return.
+function checkRecipientEditorCalls() {
+  const editor = wireRecipientEditor('inbox').editor;
+  const called = new Set();
+  for (const m of root.matchAll(/\b(?:addRecipientEditor|recipientEditor)\.(\w+)\(/g)) {
+    called.add(m[1]);
+  }
+  assert.ok(called.size > 0, 'recipient editor calls found');
+  for (const name of called) {
+    assert.equal(typeof editor[name], 'function', 'recipient editor has ' + name + '()');
+  }
 }
 
 // --- the add dialog's send list posts what create reads -----------------
@@ -301,24 +260,19 @@ function checkEditTab() {
 function checkAddRecipientFields() {
   const w = wireRecipientEditor('inbox-add');
   assert.equal(w.emptyText(), 'Add an address below to allow sending to it.', 'the add list starts with its own empty line');
-  w.editor.activate();
-  assert.equal(w.open(), true, 'activate opens the send list');
+  assert.equal(w.editor.focusInput(), false, 'a closed send list takes no caret');
+  w.els.restrict.checked = true;
+  w.els.restrict.emit('change');
+  assert.equal(w.open(), true, 'ticking the restriction opens the send list');
   w.els.input.value = 'someone@example.com';
   w.els.add.emit('click');
   const fields = w.els.list.nodes.filter(input => input.name === 'allowed_recipient').map(input => input.value);
   assert.deepEqual(fields, ['someone@example.com'], 'the send list posts allowed_recipient');
-  assert.equal(w.els.approve.checked, false, 'a new inbox defaults to blocking unlisted sends');
-  assert.equal(w.els.block.checked, false, 'the block/hold radios are left to the browser default');
-  // The caret reaches the send field through activate without adding anything.
-  w.editor.closeRestriction();
-  assert.equal(w.open(), false, 'closeRestriction shuts the send list');
-  w.editor.activate();
-  assert.equal(w.open(), true, 'activate reopens it');
-  assert.equal(w.els.input.focused, true, 'activate puts the caret in the field');
-  assert.equal(w.els.list.nodes.filter(input => input.name === 'allowed_recipient').length, 1, 'activate never adds an entry');
+  assert.equal(w.editor.focusInput(), true, 'an open send list takes the caret');
+  assert.equal(w.els.list.nodes.filter(input => input.name === 'allowed_recipient').length, 1, 'focusing never adds an entry');
 }
 
-checkAddTab();
-checkEditTab();
+checkTabKeepsSettings();
+checkRecipientEditorCalls();
 checkAddRecipientFields();
-console.log('Inbox allow-tab interaction checks passed: addTab, editTab, addRecipientFields');
+console.log('Inbox allow-tab interaction checks passed: tabKeepsSettings, recipientEditorCalls, addRecipientFields');

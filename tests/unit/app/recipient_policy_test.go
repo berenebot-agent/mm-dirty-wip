@@ -55,6 +55,19 @@ func TestRecipientPolicyBlocksUnlistedSends(t *testing.T) {
 			t.Fatalf("%s: want recipient_not_allowed naming stranger, got %v", name, err)
 		}
 	}
+	// One field holding a comma list is checked address by address: an allowed
+	// address after the comma must not carry an unlisted one through.
+	for _, to := range []string{"stranger@outside.test, ops@team.test", "Stranger <stranger@outside.test>; ops@team.test"} {
+		_, err := send([]string{to}, nil, nil)
+		var notAllowed *app.RecipientsNotAllowedError
+		if !errors.As(err, &notAllowed) || len(notAllowed.Recipients) != 1 || notAllowed.Recipients[0] != "stranger@outside.test" {
+			t.Fatalf("comma list %q: want recipient_not_allowed naming stranger, got %v", to, err)
+		}
+	}
+	res, err := send([]string{"me@outside.test, ops@team.test"}, nil, nil)
+	if err != nil || len(res.Message.To) != 2 {
+		t.Fatalf("listed comma list: want two queued recipients, got to=%v err=%v", res.Message.To, err)
+	}
 	// A browser session is held to the same list.
 	session := model.Principal{AccountID: u.AccountID, UserID: u.ID, Admin: true, ViaSession: true}
 	if _, err := svc.Send(ctx, session, app.SendInput{InboxID: box.ID, To: []string{"stranger@outside.test"}, Subject: "x", Text: "y"}, ""); err == nil {
@@ -106,6 +119,36 @@ func TestRecipientPolicyHoldsAndOnlyAPersonApproves(t *testing.T) {
 	}
 }
 
+// TestRecipientPolicyHeldSendRetry: a retry with the same idempotency key
+// returns the draft the first send was held as, instead of holding (and asking
+// approval for) a second copy that could be approved and sent twice.
+func TestRecipientPolicyHeldSendRetry(t *testing.T) {
+	t.Parallel()
+	svc, u, _, box := testService(t)
+	ctx := context.Background()
+	setRecipientPolicy(t, svc, u.AccountID, box.ID, nil, model.RecipientViolationApprove)
+	key := model.Principal{AccountID: u.AccountID, MailboxRoles: map[string]string{box.ID: "owner"}}
+	in := app.SendInput{InboxID: box.ID, To: []string{"stranger@outside.test"}, Subject: "Alert", Text: "disk full"}
+
+	first, err := svc.Send(ctx, key, in, "retry-key")
+	if err != nil || first.Held == nil {
+		t.Fatalf("first send: held=%v err=%v", first.Held != nil, err)
+	}
+	again, err := svc.Send(ctx, key, in, "retry-key")
+	if err != nil || again.Held == nil || again.Held.ID != first.Held.ID {
+		t.Fatalf("retry: want the same held draft %s, got %+v err=%v", first.Held.ID, again.Held, err)
+	}
+	drafts, err := svc.Store.ListDrafts(ctx, key, box.ID)
+	if err != nil || len(drafts) != 1 {
+		t.Fatalf("retry held a second copy: %d drafts err=%v", len(drafts), err)
+	}
+	// A different request under the same key is still a conflict.
+	in.Text = "something else"
+	if _, err = svc.Send(ctx, key, in, "retry-key"); err == nil {
+		t.Fatal("a different request reused a held key")
+	}
+}
+
 // TestRecipientPolicyAssistantRequests: an assistant's request to send to an
 // unlisted address fails in block mode and is accepted (for approval) in
 // approve mode.
@@ -140,6 +183,12 @@ func TestUnlistedRecipientsMatching(t *testing.T) {
 	got := box.UnlistedRecipients([]string{"ALERTS@example.com", "ops@example.com", "me@x.test", "a@eu.corp.test"}, []string{"a@corp.test", "A@corp.test"}, []string{"Bob <bob@y.test>"})
 	if len(got) != 2 || got[0] != "a@corp.test" || got[1] != "bob@y.test" {
 		t.Fatalf("unlisted = %v", got)
+	}
+	// A comma list counts each address; an entry that is not an address at all
+	// is unlisted rather than matched by its last "@".
+	got = box.UnlistedRecipients([]string{"evil@bad.test, me@x.test", "junk, x@a.corp.test"})
+	if len(got) != 2 || got[0] != "evil@bad.test" || got[1] != "junk, x@a.corp.test" {
+		t.Fatalf("comma lists: unlisted = %v", got)
 	}
 	box.RecipientRestricted = false
 	if got := box.UnlistedRecipients([]string{"bob@y.test"}); got != nil {

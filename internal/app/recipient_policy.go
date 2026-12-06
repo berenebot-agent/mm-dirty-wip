@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/dellarb/mammothmail/internal/idgen"
 	"github.com/dellarb/mammothmail/internal/model"
@@ -103,6 +104,26 @@ func (s *Service) holdSend(ctx context.Context, p model.Principal, draftID strin
 		return SendResult{}, fmt.Errorf("could not hold the send for approval: %w", err)
 	}
 	return SendResult{Held: &held}, nil
+}
+
+// holdKeyed holds a send and settles its idempotency key: marked held on
+// success, so a retry returns the same draft, or released on failure, so a
+// retry can try again.
+func (s *Service) holdKeyed(ctx context.Context, p model.Principal, draftID string, in SendInput, extra []SendAttachment, idem string) (SendResult, error) {
+	res, err := s.holdSend(ctx, p, draftID, in, extra)
+	if idem == "" {
+		return res, err
+	}
+	keyCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err != nil {
+		_ = s.Store.IdempotencyRelease(keyCtx, p.AccountID, idem)
+		return res, err
+	}
+	if merr := s.Store.IdempotencyMarkHeld(keyCtx, p.AccountID, idem, res.Held.ID); merr != nil {
+		s.Log.Warn("could not record held send against its idempotency key", "draft_id", res.Held.ID, "error", merr)
+	}
+	return res, nil
 }
 
 // checkApprovalPolicy refuses a credential (API key or connector) approving a

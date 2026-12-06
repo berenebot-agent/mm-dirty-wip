@@ -15,7 +15,6 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
-	"net/mail"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -1824,7 +1823,17 @@ func (s *Service) Send(ctx context.Context, p model.Principal, in SendInput, ide
 	res, err := s.sendWithLimit(ctx, p.AccountID, in, idem, true)
 	var hold *holdForApproval
 	if errors.As(err, &hold) {
-		return s.holdSend(ctx, p, "", hold.in, hold.in.Attachments)
+		return s.holdKeyed(ctx, p, "", hold.in, hold.in.Attachments, idem)
+	}
+	// A retry of a send that was held returns the same held draft.
+	var replay *store.IdempotentHeldError
+	if errors.As(err, &replay) {
+		d, gerr := s.Store.GetDraft(ctx, p, replay.DraftID)
+		if gerr != nil {
+			// The held draft was since sent, rejected or deleted: the key is spent.
+			return SendResult{}, store.ErrConflict
+		}
+		return SendResult{Held: &d}, nil
 	}
 	return res, err
 }
@@ -1916,7 +1925,10 @@ func (s *Service) sendWithLimit(ctx context.Context, accountID string, in SendIn
 		// request context is cancelled and a release on it would silently fail,
 		// leaving the key reserved for the stale-lease interval.
 		defer func() {
-			if err != nil {
+			// A held send keeps its key: the caller marks it held once the
+			// draft exists, or releases it if holding fails.
+			var held *holdForApproval
+			if err != nil && !errors.As(err, &held) {
 				relCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 				defer cancel()
 				_ = s.Store.IdempotencyRelease(relCtx, accountID, idem)
@@ -2189,7 +2201,7 @@ func (s *Service) SendDraft(ctx context.Context, p model.Principal, draftID stri
 	res, err := s.sendDraftCore(ctx, p.AccountID, d, in, idem)
 	var hold *holdForApproval
 	if errors.As(err, &hold) {
-		return s.holdSend(ctx, p, draftID, hold.in, in.Attachments)
+		return s.holdKeyed(ctx, p, draftID, hold.in, in.Attachments, idem)
 	}
 	return res, err
 }
@@ -3025,14 +3037,17 @@ func cleanAddresses(in []string) ([]string, error) {
 		if mailparse.HasControlChars(v) {
 			return nil, fmt.Errorf("address contains control characters")
 		}
-		if a, err := mail.ParseAddress(v); err == nil {
-			v = strings.ToLower(a.Address)
-		} else {
-			v = strings.ToLower(v)
+		// One field may hold a comma list. Each address is kept on its own so
+		// the send allow list and the provider see the same recipients.
+		addrs, ok := model.RecipientAddresses(v)
+		if !ok && strings.ContainsAny(v, ",;") {
+			return nil, fmt.Errorf("invalid recipient address: %q", v)
 		}
-		if v != "" && !seen[v] {
-			seen[v] = true
-			out = append(out, v)
+		for _, a := range addrs {
+			if !seen[a] {
+				seen[a] = true
+				out = append(out, a)
+			}
 		}
 	}
 	return out, nil
