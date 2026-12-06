@@ -1049,6 +1049,13 @@
   var errorBox = document.getElementById('key-error');
   var doneBtn = document.getElementById('key-done');
   var matrix = document.getElementById('key-matrix');
+  // The standalone-inbox rows render their address cell empty (an address is
+  // not valid text in a template action) and get it from data-inbox-address.
+  if (matrix) {
+    matrix.querySelectorAll('td.domain-inbox[data-inbox-address]').forEach(function (cell) {
+      cell.textContent = cell.getAttribute('data-inbox-address');
+    });
+  }
   var submitBtn = document.getElementById('key-submit');
   var rotateBtn = document.getElementById('key-rotate');
   var hermesInbox = form.querySelector('.key-fields[data-type=hermes] select[name=inbox]');

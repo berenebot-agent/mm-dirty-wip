@@ -419,6 +419,15 @@ dialog.inbox-settings .email-field,dialog.inbox-settings .inbox-schedule-grid,di
 .key-matrix td:last-child,.key-matrix th:last-child{text-align:right}
 .key-matrix th:last-child{white-space:nowrap}
 .key-matrix tr.domain-row td{background:var(--mm-subtle);font-weight:600}
+/* The address column absorbs the remaining width and wraps; the Domain send and
+   role controls keep their natural size, so a long address can never push them
+   off the right edge of the dialog. */
+.key-matrix-domainsend-spacer{flex:0 0 auto;white-space:nowrap}
+.key-matrix .seg.key-matrix-domainsend,.key-matrix td>div.seg{flex:0 0 auto;white-space:nowrap}
+.key-matrix .seg label{flex:0 0 auto;white-space:nowrap}
+/* The catch-all icon is an inline svg, so it can only follow the address. In
+   the table cell the name is an inline box that can be ordered after it. */
+.key-matrix td.domain-inbox svg{float:right;margin:2px 0 0 6px}
 .key-matrix tbody[data-domain]+tbody[data-domain] tr:first-child td{border-top:2px solid var(--mm-divider)}
 .key-matrix td.domain-inbox{padding-left:20px}
 .key-matrix .key-matrix-domainsend button{min-width:104px}
