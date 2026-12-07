@@ -24,6 +24,7 @@ import (
 	"github.com/dellarb/mammothmail/internal/launcher"
 	"github.com/dellarb/mammothmail/internal/logging"
 	"github.com/dellarb/mammothmail/internal/privdrop"
+	"github.com/dellarb/mammothmail/internal/smtpsubmission"
 	"github.com/dellarb/mammothmail/internal/store"
 	"github.com/dellarb/mammothmail/internal/telemetry"
 	"github.com/dellarb/mammothmail/internal/transport/mxdial"
@@ -316,6 +317,29 @@ func main() {
 		listeners = append(listeners, inboundListener)
 	}
 
+	submissionCtx, stopSubmission := context.WithCancel(context.Background())
+	defer stopSubmission()
+	if cfg.SMTPSubmissionAddr != "" {
+		submissionTLS, err := tls.LoadX509KeyPair(cfg.SMTPSubmissionCertFile, cfg.SMTPSubmissionKeyFile)
+		if err != nil {
+			log.Error("SMTP submission TLS setup failed", "error", err)
+			os.Exit(1)
+		}
+		ln, err := net.Listen("tcp", cfg.SMTPSubmissionAddr)
+		if err != nil {
+			log.Error("SMTP submission listener failed", "error", err)
+			os.Exit(1)
+		}
+		submission := smtpsubmission.New(submissionCtx, svc, &tls.Config{Certificates: []tls.Certificate{submissionTLS}, MinVersion: tls.VersionTLS12})
+		go func() {
+			log.Info("SMTP submission listening", "addr", ln.Addr().String())
+			if err := submission.Serve(ln); err != nil && submissionCtx.Err() == nil {
+				log.Error("SMTP submission stopped", "error", err)
+			}
+		}()
+		defer submission.Close()
+	}
+
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 	// An unexpected embedded edge exit is reported but not fatal: the core's
@@ -331,6 +355,7 @@ func main() {
 		}
 	}()
 	<-stop
+	stopSubmission()
 	dialCancel()
 	// Stop the remote watcher first so no new remote connection is opened while
 	// the rest of the process drains. It cancels each watcher's context and waits

@@ -1720,6 +1720,9 @@ func (s *Service) CreateRelayEnrollCode(ctx context.Context, p model.Principal, 
 	return s.Store.CreateRelayEnrollToken(ctx, p.AccountID, inboxID, name, kind, ttl)
 }
 
+// ErrOutboundMessageTooLarge is returned when normalized MIME exceeds the send limit.
+var ErrOutboundMessageTooLarge = errors.New("message exceeds the maximum message size")
+
 type SendAttachment struct {
 	Filename    string `json:"filename"`
 	ContentType string `json:"content_type,omitempty"`
@@ -1784,6 +1787,9 @@ func clientIdentity(p model.Principal, actor store.ActorIdentity) (label, id str
 	}
 	if p.APIKeyID != "" {
 		return actor.Label, actor.APIKeyID
+	}
+	if p.SMTPClientID != "" {
+		return actor.Label, p.SMTPClientID
 	}
 	return "", ""
 }
@@ -2111,7 +2117,7 @@ func (s *Service) sendWithLimit(ctx context.Context, accountID string, in SendIn
 	// boundaries and headers can expand the final message, so enforce the limit
 	// on the bytes actually submitted to the provider.
 	if int64(len(raw)) > s.Config.MaxMessageBytes {
-		return SendResult{}, fmt.Errorf("message exceeds the maximum message size")
+		return SendResult{}, ErrOutboundMessageTooLarge
 	}
 	acc, err := s.Store.GetAccount(ctx, accountID)
 	if err != nil {

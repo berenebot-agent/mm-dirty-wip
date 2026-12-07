@@ -1139,7 +1139,7 @@
       });
     });
     dlg.classList.add('key-dialog--wide');
-    var connectorCreate = form.getAttribute('action') === '/ui/keys' && sel.value !== 'api';
+    var connectorCreate = form.getAttribute('action') === '/ui/keys' && sel.value !== 'api' && sel.value !== 'smtp';
     if (title) {
       title.textContent = connectorCreate ? 'Add connector' : (form.getAttribute('action') === '/ui/keys' ? 'Add client' : (sel.value === 'api' ? 'Edit client' : 'Edit connector'));
     }

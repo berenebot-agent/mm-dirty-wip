@@ -8,14 +8,12 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/dellarb/mammothmail/internal/app"
 	"github.com/dellarb/mammothmail/internal/htmlsanitize"
-	"github.com/dellarb/mammothmail/internal/idgen"
 	"github.com/dellarb/mammothmail/internal/mailparse"
 	"github.com/dellarb/mammothmail/internal/model"
 	"github.com/dellarb/mammothmail/internal/store"
@@ -843,11 +841,6 @@ func (s *Server) uiOutboxDelete(w http.ResponseWriter, r *http.Request) {
 		s.Service.Hub.Publish(*ev)
 	}
 	http.Redirect(w, r, "/ui/inboxes/"+box.ID+"/outbox?notice=Message+removed", 303)
-}
-
-func (s *Server) draftAttachmentPath() string {
-	id := idgen.New("dat")
-	return filepath.Join(s.Service.Config.DataDir, "drafts", id[4:6], id[6:8], id+".bin")
 }
 
 // ownsPhysicalFolders reports whether the mailbox has real folders the

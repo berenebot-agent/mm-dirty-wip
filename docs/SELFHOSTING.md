@@ -131,3 +131,24 @@ When an outbound provider may have accepted an email but Mammoth Mail cannot con
 Check the provider or recipient before choosing **Retry**. Retrying an uncertain send requires acknowledging that a copy may already have arrived. The API uses `POST /v1/outbox/{id}/retry?confirm_duplicate_risk=true` for that explicit action.
 
 For diagnostics, use `docker compose logs -f mammothmail`. Inbox lifecycle events are logged there, along with delivery and connection errors.
+
+## SMTP submission
+
+The submission listener is disabled by default. Set these variables to
+enable it in the application container:
+
+```dotenv
+SMTP_SUBMISSION_ADDR=:587
+SMTP_SUBMISSION_HOST=submit.example.com
+SMTP_SUBMISSION_CERT_FILE=/tls/fullchain.pem
+SMTP_SUBMISSION_KEY_FILE=/tls/privkey.pem
+```
+
+Mount the certificate and key read-only and make them readable by the app
+runtime user. Publish port 587 from the container and forward raw TCP
+if you use a proxy. The hostname must match the certificate that SMTP
+clients verify. Restart Mammoth Mail to load a renewed certificate.
+
+In Mammoth Mail, use [Clients → Add client → SMTP](CONNECTORS.md#smtp-clients)
+to create the login. The SMTP listener requires STARTTLS before password
+authentication and supports AUTH PLAIN and LOGIN.

@@ -136,6 +136,17 @@ type Queryer interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
+// SMTPClients stores a dedicated, mailbox-scoped submission login.
+const SMTPClients = `CREATE TABLE smtp_clients (
+  id TEXT PRIMARY KEY,
+  inbox_id TEXT NOT NULL REFERENCES inboxes(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  role TEXT NOT NULL CHECK(role IN ('assistant','owner')),
+  password_hash TEXT NOT NULL
+);`
+
+const SMTPClientsHash = "d70d4419306b0e08b41beb624974b1b0ff8f1853e81268474587d658e5377abf"
+
 type migration struct {
 	version string
 	sql     string
@@ -152,6 +163,7 @@ func migrations() []migration {
 		{"006", DraftReplyTo, DraftReplyToHash},
 		{"007", InboxReplyTo, InboxReplyToHash},
 		{"008", InboxRecipientPolicy, InboxRecipientPolicyHash},
+		{"009", SMTPClients, SMTPClientsHash},
 	}
 }
 

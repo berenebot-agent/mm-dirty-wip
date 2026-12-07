@@ -8,6 +8,8 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Added
 
+- **SMTP submission.** Operators can enable a STARTTLS listener for applications.
+  Add an SMTP client for one inbox with Owner or Assistant authority.
 - **Send allow list.** An inbox's **Allow list** tab now has a **Sending**
   section next to **Receiving**. When it is on, every message sent from the
   inbox (web UI, API keys and connectors) may only go to listed addresses or

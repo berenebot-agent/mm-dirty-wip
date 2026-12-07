@@ -21,6 +21,10 @@ const InboundAddr = ":8082"
 
 type Config struct {
 	ListenAddr              string
+	SMTPSubmissionAddr      string
+	SMTPSubmissionHost      string
+	SMTPSubmissionCertFile  string
+	SMTPSubmissionKeyFile   string
 	BaseURL                 string
 	DedicatedReceiverEnable bool
 	DedicatedReceiverPort   int
@@ -219,6 +223,18 @@ func Load() (Config, error) {
 	if _, port, err := net.SplitHostPort(cfg.ListenAddr); err == nil && cfg.DedicatedReceiverEnable {
 		if n, err := strconv.Atoi(port); err == nil && n == cfg.DedicatedReceiverPort {
 			return Config{}, fmt.Errorf("LISTEN_ADDR must use a different port from DEDICATED_RECEIVER_PORT")
+		}
+	}
+	cfg.SMTPSubmissionAddr = strings.TrimSpace(os.Getenv("SMTP_SUBMISSION_ADDR"))
+	cfg.SMTPSubmissionHost = strings.TrimSpace(os.Getenv("SMTP_SUBMISSION_HOST"))
+	cfg.SMTPSubmissionCertFile = strings.TrimSpace(os.Getenv("SMTP_SUBMISSION_CERT_FILE"))
+	cfg.SMTPSubmissionKeyFile = strings.TrimSpace(os.Getenv("SMTP_SUBMISSION_KEY_FILE"))
+	if cfg.SMTPSubmissionAddr != "" {
+		if _, _, err := net.SplitHostPort(cfg.SMTPSubmissionAddr); err != nil {
+			return Config{}, fmt.Errorf("invalid SMTP_SUBMISSION_ADDR: %w", err)
+		}
+		if cfg.SMTPSubmissionHost == "" || strings.ContainsAny(cfg.SMTPSubmissionHost, " /\t\r\n") || cfg.SMTPSubmissionCertFile == "" || cfg.SMTPSubmissionKeyFile == "" {
+			return Config{}, fmt.Errorf("SMTP submission requires SMTP_SUBMISSION_HOST, SMTP_SUBMISSION_CERT_FILE and SMTP_SUBMISSION_KEY_FILE")
 		}
 	}
 	if cfg.MaxMessageBytes < 1<<20 {

@@ -6901,3 +6901,16 @@ A different Owner credential or the existing email approval path can still
 approve a request. Approved sends continue to use the recipient allow list
 from D168. Direct sends use their existing Owner authorization and recipient
 rules.
+
+## D170 — SMTP submission uses the existing send and draft workflows (2026-12-07)
+
+An optional STARTTLS listener in the core process accepts mail from SMTP
+applications. Each credential has one inbox and an Owner or Assistant role.
+The additive credential table stores a hash of a generated password, and
+SMTP authentication checks it independently of REST and browser credentials.
+
+The listener validates the envelope and decodes supported MIME into existing
+application fields. Owner submissions use the API send service. Assistant
+submissions use draft creation and the configured send-request workflow.
+SMTP success follows durable handoff. Outbound adapters and the worker
+continue to deliver accepted messages through their existing interfaces.

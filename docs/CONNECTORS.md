@@ -7,6 +7,7 @@ Connectors give AI agents and applications access to inboxes. Set them up from a
 | Connector | Use it for |
 | --- | --- |
 | **API key** | Scripts, applications, and agents using the REST API |
+| **SMTP** | Applications that submit outgoing mail using SMTP |
 | **Hermes Relay** | Live email delivery and replies through Hermes |
 | **OpenClaw** | Live email delivery and replies through OpenClaw |
 | **Webhook** | Push new email to your own HTTPS endpoint |
@@ -27,6 +28,26 @@ An Assistant's request to send depends on the inbox's authoring mode:
 An inbox sender allow list reduces who can reach an agent, but is not proof of sender identity. Email sender addresses can be spoofed. Treat incoming email as untrusted input.
 
 In **Connectors**, you can also enable **mark read on delivery** and **move to Trash after delivery**. Both are off by default. The default trigger waits for every connector present when the message arrived; choose *any* if the first successful delivery is sufficient. API-key reads do not count as connector delivery.
+
+## SMTP clients
+
+After enabling [SMTP submission](SELFHOSTING.md#smtp-submission), open
+**Clients → Add client → SMTP**. Choose an inbox and role. Copy the host,
+port, username, and one-time password to your application and select
+STARTTLS. The Clients list lets an admin rotate the password or revoke
+the login.
+
+An Owner submission enters the outbox. An Assistant submission follows
+the inbox's approval or remote Drafts settings. The SMTP response confirms
+the handoff. Later delivery failures appear in the outbox.
+
+Use the connected address for a connected inbox, or a primary address or
+registered alias for a domain inbox. The message's From must match the
+envelope sender. Mammoth Mail uses the SMTP envelope for delivery and
+applies the inbox's recipient policy. Use a subject, a body, and at least
+one visible To recipient in the envelope. Text, HTML, and regular
+attachments are supported. Gmail direct sends require visible
+recipients because this path cannot deliver envelope-only Bcc.
 
 ## API keys
 
