@@ -88,6 +88,8 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Fixed
 
+- Select all works after a live mailbox refresh, and an in-flight refresh
+  preserves a selection made while it was loading.
 - **The Add client role matrix keeps every column on screen.** A long inbox
   address, or a domain on the catch-all-sending inbox, could push the
   None/Read/Assistant/Owner controls past the right edge of the dialog, leaving

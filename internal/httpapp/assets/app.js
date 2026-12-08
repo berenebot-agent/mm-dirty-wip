@@ -3752,9 +3752,7 @@ function aliasNameByAddress(list) {
   if (!form) {
     return;
   }
-  var formId = form.id;
-  var all = document.getElementById('select-all');
-  var boxes = document.querySelectorAll('input[name=ids][form=' + formId + ']');
+  var boxSelector = 'input[name=ids][form=' + form.id + ']';
   var banner = document.querySelector('[data-select-banner]');
   var scopeInput = form.querySelector('input[name=scope]');
   var pageSpan = banner ? banner.querySelector('[data-select-page]') : null;
@@ -3766,24 +3764,15 @@ function aliasNameByAddress(list) {
     el.textContent = String(total);
   });
 
-  function checkedCount() {
-    var n = 0;
-    boxes.forEach(function (box) {
-      if (box.checked) {
-        n++;
-      }
-    });
-    return n;
-  }
-
   function setScope(scope) {
     if (scopeInput) {
       scopeInput.value = scope;
     }
   }
 
-  function refreshAll() {
-    var n = checkedCount();
+  function refreshAll(boxes) {
+    var all = document.getElementById('select-all');
+    var n = Array.from(boxes).filter(function (box) { return box.checked; }).length;
     if (all) {
       all.checked = n > 0 && n === boxes.length;
       all.indeterminate = n > 0 && n < boxes.length;
@@ -3808,49 +3797,46 @@ function aliasNameByAddress(list) {
     if (pageCount) pageCount.textContent = String(boxes.length);
   }
 
-  if (all) {
-    all.addEventListener('change', function () {
-      if (all.checked) {
-        setScope('page');
-      }
+  // Live refresh replaces the list, so handle changes on its current inputs.
+  document.addEventListener('change', function (e) {
+    var target = e.target;
+    var header = target.id === 'select-all';
+    if (!header && (!target.matches || !target.matches(boxSelector))) {
+      return;
+    }
+    var boxes = document.querySelectorAll(boxSelector);
+    if (header) {
       boxes.forEach(function (box) {
-        box.checked = all.checked;
+        box.checked = target.checked;
       });
-      refreshAll();
-    });
-  }
-  boxes.forEach(function (box) {
-    box.addEventListener('change', function () {
-      if (!box.checked) {
-        setScope('page');
-      }
-      refreshAll();
-    });
+    }
+    if (header || !target.checked) {
+      setScope('page');
+    }
+    refreshAll(boxes);
   });
 
   if (banner) {
     var allLink = banner.querySelector('[data-select-all-link]');
     if (allLink) {
       allLink.addEventListener('click', function () {
+        var boxes = document.querySelectorAll(boxSelector);
         boxes.forEach(function (box) {
           box.checked = true;
         });
         setScope('all');
-        refreshAll();
+        refreshAll(boxes);
       });
     }
     var clearLink = banner.querySelector('[data-clear-selection]');
     if (clearLink) {
       clearLink.addEventListener('click', function () {
+        var boxes = document.querySelectorAll(boxSelector);
         boxes.forEach(function (box) {
           box.checked = false;
         });
-        if (all) {
-          all.checked = false;
-          all.indeterminate = false;
-        }
         setScope('page');
-        refreshAll();
+        refreshAll(boxes);
       });
     }
   }
@@ -8418,7 +8404,8 @@ function generateBearerSecret() {
   // are absent, or when the trees are identical, so an unchanged list is never
   // rewritten.
   function swapFragment(part) {
-    if (!part || !part.current) {
+    // A selection or focus can change while the fragment is loading.
+    if (!canSwap() || !part || !part.current) {
       return;
     }
     if (!part.incoming) {
