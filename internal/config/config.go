@@ -20,13 +20,22 @@ import (
 const InboundAddr = ":8082"
 
 type Config struct {
-	ListenAddr              string
-	BaseURL                 string
-	DedicatedReceiverEnable bool
-	DedicatedReceiverPort   int
-	DedicatedReceiverURL    string
-	MicrosoftClientID       string
-	MicrosoftTenantID       string
+	ListenAddr             string
+	SMTPSubmissionAddr     string
+	SMTPSubmissionHost     string
+	SMTPSubmissionCertFile string
+	SMTPSubmissionKeyFile  string
+	// SMTPSubmissionExplicit records that SMTP_SUBMISSION_ADDR was set, so a
+	// bind failure is fatal; the :587 default only logs a warning.
+	SMTPSubmissionExplicit   bool
+	SMTPSubmissionRequireTLS bool
+	SMTPPlaintextCIDRs       []*net.IPNet
+	BaseURL                  string
+	DedicatedReceiverEnable  bool
+	DedicatedReceiverPort    int
+	DedicatedReceiverURL     string
+	MicrosoftClientID        string
+	MicrosoftTenantID        string
 	// baseHost is the canonical host (with explicit port) parsed from BaseURL.
 	// It is the only host the HTTPS redirect may target; request Host headers
 	// are attacker-controlled and never used for redirects.
@@ -219,6 +228,42 @@ func Load() (Config, error) {
 	if _, port, err := net.SplitHostPort(cfg.ListenAddr); err == nil && cfg.DedicatedReceiverEnable {
 		if n, err := strconv.Atoi(port); err == nil && n == cfg.DedicatedReceiverPort {
 			return Config{}, fmt.Errorf("LISTEN_ADDR must use a different port from DEDICATED_RECEIVER_PORT")
+		}
+	}
+	cfg.SMTPSubmissionAddr = strings.TrimSpace(os.Getenv("SMTP_SUBMISSION_ADDR"))
+	cfg.SMTPSubmissionExplicit = cfg.SMTPSubmissionAddr != ""
+	switch strings.ToLower(cfg.SMTPSubmissionAddr) {
+	case "":
+		cfg.SMTPSubmissionAddr = ":587"
+	case "off":
+		cfg.SMTPSubmissionAddr = ""
+	}
+	cfg.SMTPSubmissionHost = strings.TrimSpace(os.Getenv("SMTP_SUBMISSION_HOST"))
+	cfg.SMTPSubmissionCertFile = strings.TrimSpace(os.Getenv("SMTP_SUBMISSION_CERT_FILE"))
+	cfg.SMTPSubmissionKeyFile = strings.TrimSpace(os.Getenv("SMTP_SUBMISSION_KEY_FILE"))
+	cfg.SMTPSubmissionRequireTLS = strings.EqualFold(strings.TrimSpace(os.Getenv("SMTP_SUBMISSION_REQUIRE_TLS")), "true")
+	if cfg.SMTPSubmissionAddr != "" {
+		if _, _, err := net.SplitHostPort(cfg.SMTPSubmissionAddr); err != nil {
+			return Config{}, fmt.Errorf("invalid SMTP_SUBMISSION_ADDR: %w", err)
+		}
+		if (cfg.SMTPSubmissionCertFile == "") != (cfg.SMTPSubmissionKeyFile == "") {
+			return Config{}, fmt.Errorf("SMTP_SUBMISSION_CERT_FILE and SMTP_SUBMISSION_KEY_FILE must be set together")
+		}
+		if strings.ContainsAny(cfg.SMTPSubmissionHost, " /\t\r\n") {
+			return Config{}, fmt.Errorf("invalid SMTP_SUBMISSION_HOST")
+		}
+		if cfg.SMTPSubmissionRequireTLS && cfg.SMTPSubmissionCertFile == "" {
+			return Config{}, fmt.Errorf("SMTP_SUBMISSION_REQUIRE_TLS needs SMTP_SUBMISSION_CERT_FILE and SMTP_SUBMISSION_KEY_FILE")
+		}
+		for _, c := range strings.Split(os.Getenv("SMTP_SUBMISSION_PLAINTEXT_CIDRS"), ",") {
+			if c = strings.TrimSpace(c); c == "" {
+				continue
+			}
+			_, n, err := net.ParseCIDR(c)
+			if err != nil {
+				return Config{}, fmt.Errorf("invalid SMTP_SUBMISSION_PLAINTEXT_CIDRS entry %q", c)
+			}
+			cfg.SMTPPlaintextCIDRs = append(cfg.SMTPPlaintextCIDRs, n)
 		}
 	}
 	if cfg.MaxMessageBytes < 1<<20 {

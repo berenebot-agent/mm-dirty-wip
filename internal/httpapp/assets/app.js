@@ -1071,7 +1071,6 @@
   // adminSendSnapshot holds the checked domain-wide sending boxes while the Admin
   // checkbox is ticked, so unticking restores the operator's staged state.
   var adminSendSnapshot = null;
-  var currentKind = 'api';
   var webhookFields = form.querySelector('.key-fields[data-type=webhook]');
   var webhookAuth = webhookFields.querySelector('select[name=auth]');
   var bearerFields = document.createElement('div');
@@ -1110,10 +1109,10 @@
       ? 'Leave blank to keep the current secret. Paste only the token, without Bearer, or Generate a replacement. It changes when you save.'
       : 'Paste only the token, without Bearer, or click Generate. Copy it before saving if another app needs it.';
     if (rotateBtn) {
-      var canRotate = editing && !!idInput.value && (sel.value === 'api' || (sel.value === 'webhook' && !active));
+      var canRotate = editing && !!idInput.value && (sel.value === 'api' || sel.value === 'smtp' || (sel.value === 'webhook' && !active));
       rotateBtn.hidden = !canRotate;
       rotateBtn.style.display = canRotate ? '' : 'none';
-      rotateBtn.textContent = sel.value === 'webhook' ? 'Rotate signing secret' : 'Rotate key';
+      rotateBtn.textContent = sel.value === 'smtp' ? 'Rotate password' : (sel.value === 'webhook' ? 'Rotate signing secret' : 'Rotate key');
     }
   }
 
@@ -1139,9 +1138,13 @@
       });
     });
     dlg.classList.add('key-dialog--wide');
-    var connectorCreate = form.getAttribute('action') === '/ui/keys' && sel.value !== 'api';
+    var creating = form.getAttribute('action') === '/ui/keys';
+    var client = sel.value === 'api' || sel.value === 'smtp';
+    var connectorCreate = creating && !client;
+    nameInput.readOnly = !creating && sel.value === 'smtp';
+    document.getElementById('smtp-inbox').disabled = !creating || sel.value !== 'smtp';
     if (title) {
-      title.textContent = connectorCreate ? 'Add connector' : (form.getAttribute('action') === '/ui/keys' ? 'Add client' : (sel.value === 'api' ? 'Edit client' : 'Edit connector'));
+      title.textContent = creating ? (client ? 'Add client' : 'Add connector') : (client ? 'Edit client' : 'Edit connector');
     }
     if (submitBtn && form.getAttribute('action') === '/ui/keys') {
       submitBtn.textContent = connectorCreate ? 'Add connector' : 'Add client';
@@ -1457,7 +1460,6 @@
     idInput.value = '';
     adminSnapshot = null;
     adminSendSnapshot = null;
-    currentKind = 'api';
     createSource = 'client';
     fixedInboxID = '';
     returnInboxID = '';
@@ -1484,7 +1486,6 @@
     idInput.value = '';
     adminSnapshot = null;
     adminSendSnapshot = null;
-    currentKind = 'hermes';
     createSource = 'connector';
     fixedInboxID = inboxID || '';
     returnInboxID = fixedInboxID;
@@ -1510,9 +1511,8 @@
     fixedInboxID = '';
     returnInboxID = '';
     setAPIOptionVisible(true);
-    var kind = isRelayKind(btn.dataset.kind) || btn.dataset.kind === 'webhook' ? btn.dataset.kind : 'api';
-    currentKind = kind;
-    var segment = isRelayKind(kind) ? kind : (kind === 'webhook' ? 'webhooks' : 'keys');
+    var kind = isRelayKind(btn.dataset.kind) || btn.dataset.kind === 'webhook' || btn.dataset.kind === 'smtp' ? btn.dataset.kind : 'api';
+    var segment = { smtp: 'smtp-clients', webhook: 'webhooks', api: 'keys' }[kind] || kind;
     form.action = '/ui/' + segment + '/' + btn.dataset.id + '/edit';
     idInput.value = btn.dataset.id;
     sel.value = kind;
@@ -1548,6 +1548,11 @@
       }
       matrix.querySelectorAll('button.key-matrix-domainsend-btn').forEach(function (b) {
         setMatrixDomainSend(b.getAttribute('data-inbox'), sends.indexOf(b.getAttribute('data-inbox')) !== -1);
+      });
+    } else if (kind === 'smtp') {
+      document.getElementById('smtp-inbox').value = btn.dataset.inbox;
+      form.querySelectorAll('.key-fields[data-type=smtp] input[name=role]').forEach(function (radio) {
+        radio.checked = radio.value === btn.dataset.role;
       });
     } else if (kind === 'webhook') {
       var wf = form.querySelector('.key-fields[data-type=webhook]');
@@ -1611,7 +1616,12 @@
       }
       return res.json();
     }).then(function (data) {
-      if (sel.value !== 'api') {
+      // An SMTP client has an inbox picker too, but it is a client, not a
+      // connector, so Done must return to the main screen rather than the
+      // inbox's connectors tab.
+      if (sel.value === 'smtp') {
+        returnInboxID = '';
+      } else if (sel.value !== 'api') {
         var activeInbox = form.querySelector('.key-fields[data-type=' + sel.value + '] select[name=inbox]');
         returnInboxID = activeInbox ? activeInbox.value : returnInboxID;
       }
@@ -1679,8 +1689,12 @@
       if (!id) {
         return;
       }
-      var webhook = currentKind === 'webhook';
-      if (!window.confirm(webhook ? 'Rotate this webhook signing secret? The current secret stops working immediately.' : 'Rotate this API key? The current key stops working immediately.')) {
+      var prompt = {
+        smtp: 'Rotate this SMTP password? The current password stops working immediately.',
+        webhook: 'Rotate this webhook signing secret? The current secret stops working immediately.',
+        api: 'Rotate this API key? The current key stops working immediately.'
+      };
+      if (!window.confirm(prompt[sel.value])) {
         return;
       }
       var csrfInput = form.querySelector('[name=_csrf]');
@@ -1689,7 +1703,7 @@
         body.append('_csrf', csrfInput.value);
       }
       rotateBtn.disabled = true;
-      var rotatePath = webhook ? '/ui/webhooks/' + encodeURIComponent(id) + '/rotate' : '/ui/keys/' + encodeURIComponent(id) + '/rotate';
+      var rotatePath = form.getAttribute('action').replace(/\/edit$/, '/rotate');
       fetch(rotatePath, {
         method: 'POST',
         headers: {
@@ -1701,7 +1715,7 @@
       }).then(function (res) {
         if (!res.ok) {
           return res.text().then(function (text) {
-            throw new Error(text || 'Could not rotate key');
+            throw new Error(text || 'Could not rotate credential');
           });
         }
         return res.json();
@@ -1710,7 +1724,7 @@
         showResult(data);
       }).catch(function (err) {
         rotateBtn.disabled = false;
-        errorBox.textContent = err.message || 'Could not rotate key';
+        errorBox.textContent = err.message || 'Could not rotate credential';
         errorBox.hidden = false;
       });
     });

@@ -8,6 +8,12 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Added
 
+- **SMTP submission.** Connect applications over port 587 without managing
+  certificates on trusted private networks. Authentication is always required,
+  with a dedicated inbox-scoped Owner or Assistant credential. STARTTLS is
+  available for encrypted connections and should be required on public or
+  untrusted networks. The compact Clients table lets admins use the gear menu
+  to see the inbox, update the role, or rotate the password.
 - **Send allow list.** An inbox's **Allow list** tab now has a **Sending**
   section next to **Receiving**. When it is on, every message sent from the
   inbox (web UI, API keys and connectors) may only go to listed addresses or

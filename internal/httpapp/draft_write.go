@@ -3,8 +3,6 @@ package httpapp
 import (
 	"context"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/dellarb/mammothmail/internal/app"
@@ -123,45 +121,8 @@ func patchDraft(in draftWriteInput, old model.Draft) model.Draft {
 	return d
 }
 
-// persistDraftAttachments writes each uploaded attachment to disk and records
-// it against the draft. On any failure it removes the files and rows written
-// during this call so a partial upload neither leaks storage nor leaves a
-// corrupt draft.
 func (s *Server) persistDraftAttachments(ctx context.Context, p model.Principal, draftID string, atts []app.SendAttachment) ([]model.DraftAttachment, error) {
-	out := make([]model.DraftAttachment, 0, len(atts))
-	type persisted struct {
-		rec  model.DraftAttachment
-		path string
-	}
-	written := make([]persisted, 0, len(atts))
-	cleanup := func() {
-		for _, w := range written {
-			if _, derr := s.Service.Store.DeleteDraftAttachment(ctx, p, draftID, w.rec.ID); derr == nil {
-				_ = os.Remove(w.path)
-			}
-		}
-	}
-	for _, a := range atts {
-		rawPath := s.draftAttachmentPath()
-		if err := os.MkdirAll(filepath.Dir(rawPath), 0o700); err != nil {
-			cleanup()
-			return nil, err
-		}
-		if err := os.WriteFile(rawPath, a.Content, 0o600); err != nil {
-			cleanup()
-			return nil, err
-		}
-		rel, _ := filepath.Rel(s.Service.Config.DataDir, rawPath)
-		rec, err := s.Service.Store.AddDraftAttachment(ctx, p, draftID, model.DraftAttachment{Filename: a.Filename, ContentType: a.ContentType, Size: int64(len(a.Content)), RawPath: filepath.ToSlash(rel)})
-		if err != nil {
-			_ = os.Remove(rawPath)
-			cleanup()
-			return nil, err
-		}
-		written = append(written, persisted{rec: rec, path: rawPath})
-		out = append(out, rec)
-	}
-	return out, nil
+	return s.Service.PersistDraftAttachments(ctx, p, draftID, atts)
 }
 
 func derefString(v *string) string {

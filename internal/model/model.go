@@ -493,7 +493,7 @@ type Message struct {
 	// than the resolved inbox address.
 	EnvelopeRecipient string `json:"envelope_recipient,omitempty"`
 	// Source names where the message came from. For an outbound message it is
-	// the denormalized snapshot of the API key / Hermes credential that sent it,
+	// the denormalized snapshot of the client credential that sent it,
 	// empty for sends with no credential (for example an email-approved send).
 	// For inbound mail it is the receiving source, for example
 	// "Tusk: tusk1.hgolabs.com" or the webhook provider's name.
@@ -858,10 +858,11 @@ type APIKey struct {
 }
 
 type Principal struct {
-	AccountID   string
-	UserID      string
-	APIKeyID    string
-	SessionHash string
+	AccountID    string
+	UserID       string
+	APIKeyID     string
+	SMTPClientID string
+	SessionHash  string
 	// Admin is the account-level Admin role for AccountID.
 	Admin bool
 	// SystemAdmin is the installation-level system-administrator role. It is
