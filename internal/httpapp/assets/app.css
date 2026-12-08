@@ -413,7 +413,7 @@ dialog.inbox-settings .email-field,dialog.inbox-settings .inbox-schedule-grid,di
 .email-field select{border-radius:0 6px 6px 0;border-left:0;max-width:50%}
 .row-link{cursor:pointer}
 .row-link:hover td{background:var(--mm-accent-bg)}
-.key-fields[data-type=api]>label:first-child{display:flex;align-items:flex-start;gap:8px;margin:4px 0 10px}
+.key-fields[data-type=api]>label:first-child{display:flex;align-items:flex-start;gap:8px;margin:4px 0 10px;padding-left:8px}
 .key-fields[data-type=api]>label:first-child input{width:16px;height:16px;margin:2px 0 0;flex:0 0 auto}
 .key-matrix{width:100%;margin:6px 0}
 .key-matrix th,.key-matrix td{padding:6px 8px;border-bottom:1px solid var(--mm-divider);vertical-align:middle}
@@ -865,7 +865,7 @@ td.actions>form{display:inline-block}
 #key-dialog h2{flex:0 0 auto}
 #key-form:not([hidden]){display:flex;flex:1 1 auto;flex-direction:column;min-height:0;overflow:hidden}
 #key-form[hidden]{display:none}
-.key-form-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.key-form-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
 .key-fields{display:block;min-width:0;overflow:visible}
 .connector-config-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .connector-config-row>div{min-width:0}
