@@ -33,7 +33,7 @@ run one command on the OpenClaw host.
 1. **Install the plugin** from ClawHub:
 
    ```bash
-   openclaw plugins install clawhub:@mammothmail/openclaw
+   openclaw plugins install clawhub:@mammothmail/openclaw --accept-capabilities
    ```
 
    Use the explicit `clawhub:` source: it works on released OpenClaw builds

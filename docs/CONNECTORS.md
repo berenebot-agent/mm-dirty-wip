@@ -47,7 +47,11 @@ or if your client requires encryption. See the [SMTP deployment guide](SELFHOSTI
 
 An Owner submission enters the outbox. An Assistant submission follows
 the inbox's approval or remote Drafts settings. The SMTP response confirms
-the handoff. Later delivery failures appear in the outbox.
+the handoff. Later delivery failures appear in the outbox. Recipient
+addresses are not checked against your inboxes at submission: delivery
+follows the domain's sending connector, so mail to an address on your own
+domain that has no inbox here may be delivered externally where the domain
+is split-hosted, or bounce at the provider.
 
 Use the connected address for a connected inbox, or a primary address or
 registered alias for a domain inbox. The message's From must match the
@@ -168,7 +172,7 @@ The plugin is published on ClawHub as `@mammothmail/openclaw`; npm is
 not used for this plugin yet.
 
 ```bash
-openclaw plugins install clawhub:@mammothmail/openclaw
+openclaw plugins install clawhub:@mammothmail/openclaw --accept-capabilities
 ```
 
 Use the explicit `clawhub:` source: it works on released OpenClaw builds and

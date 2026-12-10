@@ -147,6 +147,24 @@ export async function claimMammothMailSetupCode(params: {
   }
 }
 
+// Redemption failures are surfaced through validateInput, not thrown from
+// prepareAccountConfigInput: in the OpenClaw channel-setup flow the SDK
+// awaits prepare with no error translation, so a throw there reaches the
+// CLI's generic "The CLI command failed" handler, while a string returned
+// from validateInput is printed as the setup error. prepare therefore
+// records the failure keyed by the raw setup input and returns the input
+// unchanged; validate (which the SDK calls immediately after prepare with
+// the prepared input) returns the recorded message for a matching input
+// and clears it. Setup runs in a one-shot CLI invocation, so this carried
+// state cannot leak between unrelated attempts, and if a future SDK
+// validates before preparing, the stash is simply never read and the
+// previous opaque behaviour returns unchanged.
+let pendingClaimFailure: { key: string; message: string } | null = null;
+
+function setupInputKey(input: MammothMailSetupInput): string {
+  return `${input.baseUrl?.trim() ?? ""}\n${input.code?.trim() ?? ""}`;
+}
+
 export const mammothMailSetupAdapter = {
   singleAccountKeysToMove: ["baseUrl", "gatewayId", "agentId"],
   resolveAccountId: ({ accountId }: { accountId?: string }) =>
@@ -163,21 +181,34 @@ export const mammothMailSetupAdapter = {
     if (!input.code?.trim()) {
       return input;
     }
-    if (input.secret?.trim() || input.gatewayId?.trim()) {
-      throw new Error("Mammoth Mail --code cannot be combined with --secret or --gateway-id");
+    try {
+      if (input.secret?.trim() || input.gatewayId?.trim()) {
+        throw new Error("Mammoth Mail --code cannot be combined with --secret or --gateway-id");
+      }
+      const parsed = parseSetupCode({ code: input.code, baseUrl: input.baseUrl });
+      const claim = await claimMammothMailSetupCode({ baseUrl: parsed.baseUrl, code: parsed.code });
+      if (pendingClaimFailure?.key === setupInputKey(input)) {
+        pendingClaimFailure = null;
+      }
+      const { code: _code, ...rest } = input;
+      return {
+        ...rest,
+        baseUrl: parsed.baseUrl,
+        gatewayId: claim.gatewayId,
+        secret: claim.secret,
+      };
+    } catch (error) {
+      pendingClaimFailure = { key: setupInputKey(input), message: formatErrorMessage(error) };
+      return input;
     }
-    const parsed = parseSetupCode({ code: input.code, baseUrl: input.baseUrl });
-    const claim = await claimMammothMailSetupCode({ baseUrl: parsed.baseUrl, code: parsed.code });
-    const { code: _code, ...rest } = input;
-    return {
-      ...rest,
-      baseUrl: parsed.baseUrl,
-      gatewayId: claim.gatewayId,
-      secret: claim.secret,
-    };
   },
   validateInput: ({ input }: { cfg: CoreConfig; accountId: string; input: MammothMailSetupInput }) => {
     if (input.code?.trim()) {
+      if (pendingClaimFailure?.key === setupInputKey(input)) {
+        const message = pendingClaimFailure.message;
+        pendingClaimFailure = null;
+        return message;
+      }
       try {
         parseSetupCode({ code: input.code, baseUrl: input.baseUrl });
       } catch (error) {

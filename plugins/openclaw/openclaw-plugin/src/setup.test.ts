@@ -240,3 +240,48 @@ test("claimMammothMailSetupCode surfaces an expired code", async () => {
     /invalid, expired or already used/,
   );
 });
+
+// The SDK awaits prepareAccountConfigInput without translating thrown
+// errors, so a refused redemption must come back as validateInput's return
+// string (which the CLI prints) rather than as a throw from prepare.
+test("setup adapter surfaces a refused redemption through validateInput", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response("no", { status: 403 })) as unknown as typeof fetch;
+  try {
+    const input = { code: "https://mail.example.com/#spent" };
+    const prepared = await mammothMailSetupAdapter.prepareAccountConfigInput({
+      cfg: {},
+      accountId: "default",
+      input,
+    });
+    assert.deepEqual(prepared, input);
+    assert.match(
+      mammothMailSetupAdapter.validateInput({ cfg: {}, accountId: "default", input: prepared }) ?? "",
+      /invalid, expired or already used/,
+    );
+    // The recorded failure is consumed by the first validate, so a retry
+    // of the same input validates on its own merits.
+    assert.equal(mammothMailSetupAdapter.validateInput({ cfg: {}, accountId: "default", input }), null);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("setup adapter redeemed code replaces the code and validates clean", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ secret: "sec", gatewayId: "gw-x" }), { status: 200 })) as unknown as typeof fetch;
+  try {
+    const prepared = await mammothMailSetupAdapter.prepareAccountConfigInput({
+      cfg: {},
+      accountId: "default",
+      input: { code: "https://mail.example.com/#fresh" },
+    });
+    assert.equal(prepared.code, undefined);
+    assert.equal(prepared.secret, "sec");
+    assert.equal(prepared.gatewayId, "gw-x");
+    assert.equal(mammothMailSetupAdapter.validateInput({ cfg: {}, accountId: "default", input: prepared }), null);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

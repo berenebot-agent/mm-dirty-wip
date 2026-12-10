@@ -80,7 +80,7 @@ func TestDashboardRendersKeyDialog(t *testing.T) {
 			t.Fatalf("Hermes guide contains unsupported remedy %q", unwanted)
 		}
 	}
-	for _, want := range []string{"Clients", `id="key-dialog"`, `id="key-form"`, `id="key-result"`, `id="key-copy"`, `data-type="hermes"`, "Hermes relay", "Add client", `data-inbox-tab="connectors"`, `id="inbox-connectors-list"`, `id="key-openclaw-beta"`, "<b>Beta.</b> The plugin and the connector are still being tested", `id="key-hermes-guide"`} {
+	for _, want := range []string{"Clients", `id="key-dialog"`, `id="key-form"`, `id="key-result"`, `id="key-copy"`, `data-type="hermes"`, "Hermes relay", "Add client", `data-inbox-tab="connectors"`, `id="inbox-connectors-list"`, `id="key-openclaw-beta"`, "<b>Beta.</b> The plugin and the connector are still being tested", `id="key-hermes-guide"`, "openclaw plugins install clawhub:@mammothmail/openclaw --accept-capabilities"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("dashboard missing %q", want)
 		}

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- A refused one-time setup code now surfaces its reason ("invalid, expired
+  or already used", an unreachable server, or an HTTP enrollment failure)
+  instead of OpenClaw's generic CLI failure. The setup adapter records the
+  redemption failure while preparing the account config and reports it
+  from validation, which is the path the CLI prints.
+- The documented ClawHub install command now includes
+  `--accept-capabilities`, required by current OpenClaw builds for
+  non-interactive plugin installs.
+
 ## 0.1.2 — 2026-12-10
 
 - Documentation rewrite. The packaged README now separates a short

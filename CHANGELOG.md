@@ -114,6 +114,25 @@ All notable changes to Mammoth Mail are documented here. This project follows
   development-route tarball is matched by glob), so they cannot drift from
   the published package. Docs and copy only; no behaviour change.
 
+- **ClawHub install command corrected.** The printed install command
+  (connector guide, plugin README and the Add Client finish screen) now
+  includes `--accept-capabilities`, which current OpenClaw builds require
+  for non-interactive plugin installs; without it the documented command
+  was refused. Docs and copy only.
+
+- **OpenClaw setup failures now show their reason.** A refused one-time
+  setup code (invalid, expired or already used) previously surfaced only
+  OpenClaw's generic CLI failure; the plugin now reports the redemption
+  failure — including an unreachable server — through the setup validation
+  path the CLI displays.
+
+- **Recipient validation at submission documented.** Sends are not refused
+  at submission for an address on an operated domain that has no local
+  inbox: delivery follows the domain's sending connector, so split-hosted
+  domains deliver such mail externally and other domains bounce at the
+  provider or MX. Documented in the connector guide and the mailbox
+  behaviour notes. Docs only; no behaviour change.
+
 - Sends through connected Gmail refuse Bcc explicitly. If a queued message
   containing Bcc resolves to Gmail at delivery time, it fails before contacting
   the provider.
