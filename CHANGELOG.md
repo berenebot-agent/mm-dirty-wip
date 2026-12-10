@@ -101,6 +101,7 @@ All notable changes to Mammoth Mail are documented here. This project follows
 - Sends through connected Gmail refuse Bcc explicitly. If a queued message
   containing Bcc resolves to Gmail at delivery time, it fails before contacting
   the provider.
+- Inbox settings PATCH requests roll back all changes if any field fails.
 - Select all works after a live mailbox refresh, and an in-flight refresh
   preserves a selection made while it was loading.
 - Assistant SMTP submissions retain the custom From name on drafts when the

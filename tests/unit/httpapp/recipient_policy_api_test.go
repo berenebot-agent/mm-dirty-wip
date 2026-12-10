@@ -109,3 +109,29 @@ func TestRecipientPolicyAPI(t *testing.T) {
 		t.Fatalf("refused decision changed request: %+v, %v", request, err)
 	}
 }
+
+func TestInboxPatchRollsBackSettingsAndAliases(t *testing.T) {
+	t.Parallel()
+	svc, h, user, domain, box := httpFixture(t)
+	admin := adminKey(t, svc, user)
+	ctx := t.Context()
+	path := "/v1/inboxes/" + box.ID
+	patch := func(body string) int {
+		t.Helper()
+		return apiDo(h, "PATCH", path, admin, body).Code
+	}
+	oldAlias, newAlias := "old@"+domain.Name, "new@"+domain.Name
+	if code := patch(`{"recipient_restricted":true,"aliases":["` + oldAlias + `"],"default_sender":"` + oldAlias + `"}`); code != 200 {
+		t.Fatalf("initial settings: %d", code)
+	}
+	if code := patch(`{"recipient_restricted":false,"display_name":"Changed","aliases":["` + newAlias + `"],"default_sender":"` + newAlias + `","reply_to":"invalid"}`); code != 400 {
+		t.Fatalf("rejected settings: %d", code)
+	}
+	got, err := svc.Store.GetInboxInternal(ctx, user.AccountID, box.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.RecipientRestricted || got.DisplayName != box.DisplayName || len(got.Aliases) != 1 || got.Aliases[0] != oldAlias || got.DefaultSender != oldAlias {
+		t.Fatalf("rejected settings were persisted: %+v", got)
+	}
+}

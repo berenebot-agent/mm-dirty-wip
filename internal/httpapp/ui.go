@@ -3218,11 +3218,19 @@ func (s *Server) applyInboxAliases(ctx context.Context, p model.Principal, inbox
 	if !p.Admin {
 		return store.ErrForbidden
 	}
+	inputs, err := s.resolveInboxAliases(ctx, p.AccountID, aliases)
+	if err != nil {
+		return err
+	}
+	return s.Service.Store.SetInboxAliases(ctx, p, inboxID, inputs)
+}
+
+func (s *Server) resolveInboxAliases(ctx context.Context, accountID string, aliases []aliasForm) ([]store.AliasInput, error) {
 	inputs := make([]store.AliasInput, 0, len(aliases))
 	if len(aliases) > 0 {
-		domains, err := s.Service.Store.ListDomains(ctx, p.AccountID)
+		domains, err := s.Service.Store.ListDomains(ctx, accountID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		byName := make(map[string]string, len(domains))
 		for _, d := range domains {
@@ -3231,12 +3239,12 @@ func (s *Server) applyInboxAliases(ctx context.Context, p model.Principal, inbox
 		for _, a := range aliases {
 			id, ok := byName[strings.ToLower(a.DomainName)]
 			if !ok {
-				return fmt.Errorf("unknown domain %q", a.DomainName)
+				return nil, fmt.Errorf("unknown domain %q", a.DomainName)
 			}
 			inputs = append(inputs, store.AliasInput{DomainID: id, LocalPart: a.LocalPart, DisplayName: a.DisplayName})
 		}
 	}
-	return s.Service.Store.SetInboxAliases(ctx, p, inboxID, inputs)
+	return inputs, nil
 }
 
 func (s *Server) applyInboxConfig(ctx context.Context, p model.Principal, inboxID string, cfg inboxConfig) error {
