@@ -98,6 +98,23 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Fixed
 
+- **Startup configuration fails fast on explicitly invalid values.** Boolean
+  and integer environment variables (core, MX edge and the standalone
+  receiver) that are set but unparseable now stop startup with an error naming
+  the variable and its supplied value, instead of silently falling back to a
+  default the operator did not intend (for example a mistyped
+  `ALLOW_PRIVATE_OUTBOUND=false` previously left the SSRF guard off).
+  Unset or empty variables keep their defaults unchanged. Negative session
+  TTLs, rate limits, quota and timeouts are refused; an explicit 0 keeps its
+  established meaning (throttle/quota/timeout disabled) and now logs a startup
+  warning. `FORCE_HTTPS=true` without `TRUSTED_PROXIES` is refused at startup
+  (it previously redirect-looped behind a TLS-terminating proxy).
+
+- **The Postmark webhook memory cap follows `MAX_MESSAGE_BYTES`.** The inbound
+  JSON body cap is now 4x the configured message cap instead of a fixed
+  120MB, so lowering the message cap also lowers the per-request memory
+  bound. Identical at the 30MB default.
+
 - **The OpenClaw plugin refuses plaintext transport to a remote host.** The
   Mammoth Mail base URL must be `https://` unless the host is literal loopback
   (`127.0.0.1`, `::1` or `localhost`), so the relay bearer, inbound mail events

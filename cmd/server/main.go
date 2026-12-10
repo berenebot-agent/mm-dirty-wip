@@ -85,6 +85,22 @@ func main() {
 	}
 	cfg.Build = buildIdentity(cfg.Build)
 	log.Info("starting", "mode", cfg.Mode, "data_dir", cfg.DataDir, "build", cfg.Build)
+	// Zero-valued limits are accepted (0 disables the throttle/timeout), but
+	// make the operator-visible effect impossible to miss in the log: each of
+	// these was historically silent, so a stray 0 looked like protection that
+	// was not there.
+	if cfg.LoginLimitPerMinute == 0 || cfg.SendLimitPerMinute == 0 || cfg.RegisterLimitPerMinute == 0 {
+		log.Warn("rate limiting disabled by configuration (a limit of 0 disables throttling)", "login_per_minute", cfg.LoginLimitPerMinute, "send_per_minute", cfg.SendLimitPerMinute, "register_per_minute", cfg.RegisterLimitPerMinute)
+	}
+	if cfg.DefaultQuotaBytes == 0 {
+		log.Warn("storage quota disabled by configuration (DEFAULT_STORAGE_QUOTA_BYTES=0 means unlimited)")
+	}
+	if cfg.BodyReadTimeout == 0 {
+		log.Warn("HTTP body-read timeout disabled by configuration (BODY_READ_TIMEOUT_SECONDS=0)")
+	}
+	if cfg.WebhookRetryWindow == 0 {
+		log.Warn("client webhook retries expire immediately by configuration (WEBHOOK_RETRY_WINDOW_DAYS=0)")
+	}
 
 	// Install ordered resolver failover before any network client or goroutine
 	// starts, so outbound provider HTTP, SMTP, direct MX, SPF/DKIM/DMARC and

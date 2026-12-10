@@ -6956,3 +6956,33 @@ path and draft store, `from_name` on the send/reply/forward/draft-write
 request bodies, SMTP header-name passthrough, the settings checkbox, and
 tests at the store, app, HTTP, SMTP-wire and schema-lineage levels. No new
 dependency or runtime service; transports already consumed the stored name.
+
+## D172 — QuollCall telemetry dependency approved (2026-12-10)
+
+**Requirement:** The opt-in QuollCall telemetry and in-app feedback client
+(`internal/telemetry`) was working software before it had a decision record:
+the dependency entered `go.mod` with the telemetry feature but no entry here
+and no line in the approved-dependency list, so later reviewers could not
+tell whether it had ever been approved, and its version drifted unnoticed in
+`THIRD_PARTY_NOTICES.md`.
+
+**Decision:** `github.com/dellarb/quollcall` is an approved dependency (MIT;
+sdk and protocol packages; exact version in `go.mod`). It is used only by
+`internal/telemetry`: opt-in by recorded consent (undecided installs do no
+network, identity or metric work), no message content, and a bad
+configuration disables telemetry without blocking startup (see
+`docs/TELEMETRY.md` for the payload contract). Approval is recorded here and
+in the AGENTS.md approved list. The same pass lists the other direct
+requires that lacked entries — `golang.org/x/crypto` and
+`golang.org/x/net` (already recorded as promoted under D035) and
+`github.com/emersion/go-sasl` (part of the D031 go-smtp dependency set, now
+used directly by SMTP submission) — and adds a unit test pinning
+`THIRD_PARTY_NOTICES.md` headings to the exact `go.mod` versions so licence
+notices cannot silently strand on a previous release again.
+
+**Reason:** The dependency is already shipped, opt-in and content-free; the
+risk being retired is governance drift (unrecorded approval, stale licence
+text), not the client itself. Recording it closes the gap without touching
+behaviour.
+
+**Complexity:** Qualitative. Docs and one pinning test; no runtime change.

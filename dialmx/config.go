@@ -24,6 +24,9 @@ type Config struct {
 }
 
 func Load() (Config, error) {
+	// Strict parsing, as in internal/config: unset/empty keeps the default;
+	// an explicitly invalid value is an error naming the variable.
+	ev := envReader{}
 	c := Config{
 		ListenAddr:  env("DIALMX_LISTEN_ADDR", ":8443"),
 		TLSCertFile: strings.TrimSpace(os.Getenv("DIALMX_TLS_CERT")),
@@ -32,7 +35,7 @@ func Load() (Config, error) {
 	c.Receiver.Mode = env("DIALMX_MODE", "single")
 	c.Receiver.CoreKey = strings.TrimSpace(os.Getenv("DIALMX_CORE_KEY"))
 	c.Receiver.BrowserRedirectURL = strings.TrimSpace(os.Getenv("DIALMX_BROWSER_REDIRECT_URL"))
-	c.Receiver.RequireTLS = envBool("DIALMX_REQUIRE_TLS", false)
+	c.Receiver.RequireTLS = ev.boolValue("DIALMX_REQUIRE_TLS", false)
 	trusted, err := parseTrustedProxies(os.Getenv("DIALMX_TRUSTED_PROXIES"))
 	if err != nil {
 		return Config{}, err
@@ -45,38 +48,41 @@ func Load() (Config, error) {
 		HealthAddr:      env("MX_HEALTH_ADDR", ""),
 		TLSCertFile:     strings.TrimSpace(os.Getenv("MX_TLS_CERT")),
 		TLSKeyFile:      strings.TrimSpace(os.Getenv("MX_TLS_KEY")),
-		RequireTLS:      envBool("MX_REQUIRE_TLS", false),
-		VerifySPF:       envBool("MX_VERIFY_SPF", true),
-		VerifyDKIM:      envBool("MX_VERIFY_DKIM", true),
-		VerifyDMARC:     envBool("MX_VERIFY_DMARC", true),
+		RequireTLS:      ev.boolValue("MX_REQUIRE_TLS", false),
+		VerifySPF:       ev.boolValue("MX_VERIFY_SPF", true),
+		VerifyDKIM:      ev.boolValue("MX_VERIFY_DKIM", true),
+		VerifyDMARC:     ev.boolValue("MX_VERIFY_DMARC", true),
 		DNSResolver:     strings.TrimSpace(os.Getenv("MX_DNS_RESOLVER")),
-		MaxMessageBytes: envInt64("MX_MAX_MESSAGE_BYTES", 30<<20),
-		MaxStagingBytes: envInt64("MX_STAGING_BYTES", 256<<20),
-		MaxRecipients:   envInt("MX_MAX_RECIPIENTS", 100),
-		MaxConnections:  envInt("MX_MAX_CONNECTIONS", 256),
-		ReadTimeout:     time.Duration(envInt("MX_READ_TIMEOUT_SECONDS", 60)) * time.Second,
-		WriteTimeout:    time.Duration(envInt("MX_WRITE_TIMEOUT_SECONDS", 60)) * time.Second,
-		DataTimeout:     time.Duration(envInt("MX_DATA_TIMEOUT_SECONDS", 300)) * time.Second,
-		DNSTimeout:      time.Duration(envInt("MX_DNS_TIMEOUT_SECONDS", 10)) * time.Second,
+		MaxMessageBytes: ev.int64Value("MX_MAX_MESSAGE_BYTES", 30<<20),
+		MaxStagingBytes: ev.int64Value("MX_STAGING_BYTES", 256<<20),
+		MaxRecipients:   ev.intValue("MX_MAX_RECIPIENTS", 100),
+		MaxConnections:  ev.intValue("MX_MAX_CONNECTIONS", 256),
+		ReadTimeout:     time.Duration(ev.intValue("MX_READ_TIMEOUT_SECONDS", 60)) * time.Second,
+		WriteTimeout:    time.Duration(ev.intValue("MX_WRITE_TIMEOUT_SECONDS", 60)) * time.Second,
+		DataTimeout:     time.Duration(ev.intValue("MX_DATA_TIMEOUT_SECONDS", 300)) * time.Second,
+		DNSTimeout:      time.Duration(ev.intValue("MX_DNS_TIMEOUT_SECONDS", 10)) * time.Second,
 	}
 	r := &c.Receiver
 	r.SMTP = c.SMTP
-	r.MaxDomainsPerConnection = envInt("MX_MAX_DOMAINS_PER_CONNECTION", 128)
-	r.MaxTransactionsPerConnection = envInt("MX_MAX_TRANSACTIONS_PER_CONNECTION", 16)
-	r.MaxTransactions = envInt("MX_MAX_TRANSACTIONS", 128)
-	r.MaxTransactionsPerDomain = envInt("MX_MAX_TRANSACTIONS_PER_DOMAIN", 8)
-	r.MaxConnsPerIP = envInt("MX_PER_IP_CONN_LIMIT", 16)
-	r.ConnWindowMax = envInt("MX_PER_IP_CONN_WINDOW_MAX", 128)
-	r.MaxAuthConcurrent = envInt("MX_PER_IP_AUTH_CONCURRENT", 16)
-	r.AuthWindowMax = envInt("MX_PER_IP_AUTH_WINDOW_MAX", 256)
-	r.AuthTimeout = time.Duration(envInt("MX_AUTH_TIMEOUT_SECONDS", 10)) * time.Second
-	r.ResolveTimeout = time.Duration(envInt("MX_RESOLVE_TIMEOUT_SECONDS", 10)) * time.Second
-	r.IngestTimeout = time.Duration(envInt("MX_INGEST_TIMEOUT_SECONDS", 180)) * time.Second
-	r.RevalidateInterval = time.Duration(envInt("MX_REVALIDATE_SECONDS", 240)) * time.Second
+	r.MaxDomainsPerConnection = ev.intValue("MX_MAX_DOMAINS_PER_CONNECTION", 128)
+	r.MaxTransactionsPerConnection = ev.intValue("MX_MAX_TRANSACTIONS_PER_CONNECTION", 16)
+	r.MaxTransactions = ev.intValue("MX_MAX_TRANSACTIONS", 128)
+	r.MaxTransactionsPerDomain = ev.intValue("MX_MAX_TRANSACTIONS_PER_DOMAIN", 8)
+	r.MaxConnsPerIP = ev.intValue("MX_PER_IP_CONN_LIMIT", 16)
+	r.ConnWindowMax = ev.intValue("MX_PER_IP_CONN_WINDOW_MAX", 128)
+	r.MaxAuthConcurrent = ev.intValue("MX_PER_IP_AUTH_CONCURRENT", 16)
+	r.AuthWindowMax = ev.intValue("MX_PER_IP_AUTH_WINDOW_MAX", 256)
+	r.AuthTimeout = time.Duration(ev.intValue("MX_AUTH_TIMEOUT_SECONDS", 10)) * time.Second
+	r.ResolveTimeout = time.Duration(ev.intValue("MX_RESOLVE_TIMEOUT_SECONDS", 10)) * time.Second
+	r.IngestTimeout = time.Duration(ev.intValue("MX_INGEST_TIMEOUT_SECONDS", 180)) * time.Second
+	r.RevalidateInterval = time.Duration(ev.intValue("MX_REVALIDATE_SECONDS", 240)) * time.Second
 	// The INFO heartbeat. 0 (or unset) selects the receiver's own default of
 	// five minutes; a negative value disables it, which is useful when the log
 	// is being consumed by a test harness that asserts an exact record set.
-	r.SummaryInterval = time.Duration(envInt("DIALMX_SUMMARY_SECONDS", 300)) * time.Second
+	r.SummaryInterval = time.Duration(ev.intValue("DIALMX_SUMMARY_SECONDS", 300)) * time.Second
+	if ev.err != nil {
+		return Config{}, ev.err
+	}
 	if err := c.validate(); err != nil {
 		return Config{}, err
 	}
@@ -162,36 +168,56 @@ func validRedirectURL(raw string) bool {
 	return true
 }
 
-func envBool(k string, d bool) bool {
-	switch strings.ToLower(strings.TrimSpace(os.Getenv(k))) {
+// envReader parses typed environment values strictly (see internal/config):
+// unset/empty keeps the fallback; explicitly invalid records an error naming
+// the variable. An explicit negative integer still parses (the summary
+// heartbeat uses -1 to disable); validity ranges stay in validate().
+type envReader struct{ err error }
+
+func (r *envReader) boolValue(name string, fallback bool) bool {
+	if r.err != nil {
+		return fallback
+	}
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(name))) {
+	case "":
+		return fallback
 	case "1", "true", "yes", "on":
 		return true
 	case "0", "false", "no", "off":
 		return false
 	}
-	return d
+	r.err = fmt.Errorf("%s must be a boolean (1/0, true/false, yes/no, on/off), got %q", name, strings.TrimSpace(os.Getenv(name)))
+	return fallback
 }
 
-func envInt(k string, d int) int {
-	raw := strings.TrimSpace(os.Getenv(k))
+func (r *envReader) intValue(name string, fallback int) int {
+	if r.err != nil {
+		return fallback
+	}
+	raw := strings.TrimSpace(os.Getenv(name))
 	if raw == "" {
-		return d
+		return fallback
 	}
 	n, e := strconv.Atoi(raw)
 	if e != nil {
-		return -1
+		r.err = fmt.Errorf("%s must be an integer, got %q", name, raw)
+		return fallback
 	}
 	return n
 }
 
-func envInt64(k string, d int64) int64 {
-	raw := strings.TrimSpace(os.Getenv(k))
+func (r *envReader) int64Value(name string, fallback int64) int64 {
+	if r.err != nil {
+		return fallback
+	}
+	raw := strings.TrimSpace(os.Getenv(name))
 	if raw == "" {
-		return d
+		return fallback
 	}
 	n, e := strconv.ParseInt(raw, 10, 64)
 	if e != nil {
-		return -1
+		r.err = fmt.Errorf("%s must be an integer, got %q", name, raw)
+		return fallback
 	}
 	return n
 }

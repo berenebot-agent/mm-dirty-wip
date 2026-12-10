@@ -220,3 +220,30 @@ func TestLoadBrowserRedirect(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadRejectsGarbageEnvValues(t *testing.T) {
+	// Subtests are required: loadWith accumulates t.Setenv registrations for
+	// the enclosing test, so sequential calls would leak one case's override
+	// into the next.
+	for _, tc := range []struct{ name, value string }{
+		{"MX_VERIFY_SPF", "nah"},
+		{"MX_MAX_RECIPIENTS", "many"},
+		{"DIALMX_SUMMARY_SECONDS", "soon"},
+		{"DIALMX_REQUIRE_TLS", "yep"},
+	} {
+		t.Run(tc.name+"="+tc.value, func(t *testing.T) {
+			if _, err := loadWith(t, map[string]string{tc.name: tc.value}); err == nil || !strings.Contains(err.Error(), tc.name) {
+				t.Fatalf("%s=%q: err=%v, want startup error naming the variable", tc.name, tc.value, err)
+			}
+		})
+	}
+	// An explicit negative summary interval is the documented way to disable
+	// the heartbeat, so it still parses and loads.
+	cfg, err := loadWith(t, map[string]string{"DIALMX_SUMMARY_SECONDS": "-1"})
+	if err != nil {
+		t.Fatalf("explicit -1 summary interval rejected: %v", err)
+	}
+	if cfg.Receiver.SummaryInterval >= 0 {
+		t.Fatalf("summary interval = %v, want negative (disabled)", cfg.Receiver.SummaryInterval)
+	}
+}
