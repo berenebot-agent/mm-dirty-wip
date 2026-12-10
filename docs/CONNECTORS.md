@@ -54,8 +54,9 @@ registered alias for a domain inbox. The message's From must match the
 envelope sender. Mammoth Mail uses the SMTP envelope for delivery and
 applies the inbox's recipient policy. Use a subject, a body, and at least
 one visible To recipient in the envelope. Text, HTML, and regular
-attachments are supported. Gmail direct sends require visible
-recipients because this path cannot deliver envelope-only Bcc.
+attachments are supported. Sends through the connected Gmail adapter reject
+Bcc because Gmail derives recipients from the supplied message headers.
+Remote draft handoffs can retain Bcc for the connected mail client.
 
 ## API keys
 

@@ -2088,8 +2088,8 @@ func (s *Service) sendWithLimit(ctx context.Context, accountID string, in SendIn
 	}
 	if cfgErr == nil {
 		if outboundProvider, ok := transport.LookupOutbound(sending.Provider); ok {
-			if limit := transport.MaxEnvelopeRecipients(outboundProvider); limit > 0 && len(uniqueEnvelopeRecipients(to, cc, bcc)) > limit {
-				return SendResult{}, fmt.Errorf("selected provider supports at most %d envelope recipient", limit)
+			if err := checkOutboundRecipients(outboundProvider, to, cc, bcc); err != nil {
+				return SendResult{}, err
 			}
 		}
 		dec, derr := s.DecryptDomainSendingConfig(sending)
@@ -2414,8 +2414,8 @@ func (s *Service) Deliver(ctx context.Context, accountID, msgID, claim string) e
 	if !ok {
 		return s.failDetached(ctx, m, fmt.Errorf("%w: %s", transport.ErrUnknownProvider, sending.Provider), sending.Provider, claim)
 	}
-	if limit := transport.MaxEnvelopeRecipients(provider); limit > 0 && len(uniqueEnvelopeRecipients(m.To, m.CC, m.BCC)) > limit {
-		return s.failDetached(ctx, m, &transport.PermanentError{Err: fmt.Errorf("provider supports at most %d envelope recipient", limit)}, sending.Provider, claim)
+	if err := checkOutboundRecipients(provider, m.To, m.CC, m.BCC); err != nil {
+		return s.failDetached(ctx, m, &transport.PermanentError{Err: err}, sending.Provider, claim)
 	}
 	outbound := transport.OutboundMessage{
 		FromName:       m.From.Name,
@@ -2755,8 +2755,8 @@ func (s *Service) DeliverWorkflow(ctx context.Context, accountID, workflowID, cl
 	if !ok {
 		return s.failWorkflowDetached(ctx, w, fmt.Errorf("%w: %s", transport.ErrUnknownProvider, sending.Provider), sending.Provider, claim)
 	}
-	if limit := transport.MaxEnvelopeRecipients(provider); limit > 0 && len(uniqueEnvelopeRecipients(w.To, w.CC, w.BCC)) > limit {
-		return s.failWorkflowDetached(ctx, w, &transport.PermanentError{Err: fmt.Errorf("provider supports at most %d envelope recipient", limit)}, sending.Provider, claim)
+	if err := checkOutboundRecipients(provider, w.To, w.CC, w.BCC); err != nil {
+		return s.failWorkflowDetached(ctx, w, &transport.PermanentError{Err: err}, sending.Provider, claim)
 	}
 	outbound := transport.OutboundMessage{
 		FromName:    w.From.Name,
@@ -3070,6 +3070,16 @@ func cleanAddresses(in []string) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+func checkOutboundRecipients(provider transport.OutboundTransport, to, cc, bcc []string) error {
+	if len(bcc) > 0 && !transport.SupportsEnvelopeBCC(provider) {
+		return fmt.Errorf("%s cannot deliver blind recipients (Bcc)", provider.Name())
+	}
+	if limit := transport.MaxEnvelopeRecipients(provider); limit > 0 && len(uniqueEnvelopeRecipients(to, cc, bcc)) > limit {
+		return fmt.Errorf("provider supports at most %d envelope recipient", limit)
+	}
+	return nil
 }
 
 func uniqueEnvelopeRecipients(groups ...[]string) []string {

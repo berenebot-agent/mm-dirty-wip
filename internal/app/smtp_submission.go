@@ -73,7 +73,7 @@ func (s *Service) SubmitSMTP(ctx context.Context, p model.Principal, in SendInpu
 		if limit := transport.MaxEnvelopeRecipients(provider); limit > 0 && len(uniqueEnvelopeRecipients(in.To, in.CC, in.BCC)) > limit {
 			return fmt.Errorf("%w: provider recipient limit exceeded", ErrSMTPUnsupported)
 		}
-		if bc, ok := provider.(interface{ SupportsEnvelopeBCC() bool }); ok && !bc.SupportsEnvelopeBCC() && len(in.BCC) > 0 {
+		if len(in.BCC) > 0 && !transport.SupportsEnvelopeBCC(provider) {
 			return fmt.Errorf("%w: provider cannot deliver blind recipients", ErrSMTPUnsupported)
 		}
 	}

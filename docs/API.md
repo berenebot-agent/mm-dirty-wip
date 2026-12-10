@@ -1370,6 +1370,9 @@ least one recipient, `subject` must be non-empty, and at least one of `text` or
 `html` must be non-empty. `sender`,
 `from`, `cc`, `bcc`, `reply_to` and `attachments` are optional. `sender` selects the From
 identity; `from` selects an inbox and is not a From identity.
+The connected Gmail adapter rejects `bcc` on sends, including sends from
+approved local drafts. A queued message with Bcc fails if its provider at
+delivery time is Gmail.
 
 `reply_to` (optional, a single address or an array of at most 5) sets the
 message's `Reply-To` header. When omitted or empty, the inbox's default Reply-To
