@@ -80,7 +80,7 @@ func TestDashboardRendersKeyDialog(t *testing.T) {
 			t.Fatalf("Hermes guide contains unsupported remedy %q", unwanted)
 		}
 	}
-	for _, want := range []string{"Clients", `id="key-dialog"`, `id="key-form"`, `id="key-result"`, `id="key-copy"`, `data-type="hermes"`, "Hermes relay", "Add client", `data-inbox-tab="connectors"`, `id="inbox-connectors-list"`, `id="key-openclaw-alpha"`, `id="key-hermes-guide"`} {
+	for _, want := range []string{"Clients", `id="key-dialog"`, `id="key-form"`, `id="key-result"`, `id="key-copy"`, `data-type="hermes"`, "Hermes relay", "Add client", `data-inbox-tab="connectors"`, `id="inbox-connectors-list"`, `id="key-openclaw-beta"`, "<b>Beta.</b> The plugin and the connector are still being tested", `id="key-hermes-guide"`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("dashboard missing %q", want)
 		}
@@ -98,6 +98,14 @@ func TestDashboardRendersKeyDialog(t *testing.T) {
 	if strings.Contains(body, "key-copy-note") {
 		t.Fatal("dashboard still renders the obsolete key-copy-note paragraph")
 	}
+	// The OpenClaw note carries the beta wording, and neither it nor the
+	// finish screen states a plugin version, so the copy cannot drift from
+	// the published package.
+	for _, unwanted := range []string{"Early alpha", `id="key-openclaw-alpha"`, "@mammothmail/openclaw 0.", "mammothmail-openclaw-0."} {
+		if strings.Contains(body, unwanted) {
+			t.Fatalf("dashboard contains stale OpenClaw wording %q", unwanted)
+		}
+	}
 	if !strings.Contains(body, `id="inbox-auto-trash"`) || !strings.Contains(body, `id="inbox-connectors-form"`) {
 		t.Fatal("inbox-level delivery settings are missing from inbox settings")
 	}
@@ -114,7 +122,7 @@ func TestDashboardRendersKeyDialog(t *testing.T) {
 		!strings.Contains(asset, "connector-config-row") ||
 		!strings.Contains(asset, "inboxSaveButton.setAttribute('form', editing ? 'inbox-connector-edit-form' : 'inbox-edit-form')") ||
 		!strings.Contains(asset, "showInboxSubview") ||
-		!strings.Contains(asset, "openclawAlpha.hidden = sel.value !== 'openclaw'") ||
+		!strings.Contains(asset, "openclawBeta.hidden = sel.value !== 'openclaw'") ||
 		// The Hermes guide carries the .env path, the replace-not-append trap and
 		// the restart, so it must render for a Hermes creation and stay hidden for
 		// every other kind.

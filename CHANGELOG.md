@@ -98,6 +98,22 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Fixed
 
+- **The OpenClaw plugin refuses plaintext transport to a remote host.** The
+  Mammoth Mail base URL must be `https://` unless the host is literal loopback
+  (`127.0.0.1`, `::1` or `localhost`), so the relay bearer, inbound mail events
+  and outbound replies can no longer be downgraded to `ws://`. Setup URLs,
+  setup codes, config promotion and named accounts all pass the same check.
+  Published as `@mammothmail/openclaw` 0.1.1.
+
+- **OpenClaw plugin documentation rewritten.** The packaged plugin
+  README and the connector guide's OpenClaw section now separate a short
+  Quickstart from Advanced configuration, describe the plugin as beta, and
+  state the HTTPS base-URL rule and the inbox/OpenClaw sender-gate model.
+  The Add Client dialog carries the same beta wording and HTTPS rule, and
+  plugin version numbers are no longer stated in the UI or docs (the
+  development-route tarball is matched by glob), so they cannot drift from
+  the published package. Docs and copy only; no behaviour change.
+
 - Sends through connected Gmail refuse Bcc explicitly. If a queued message
   containing Bcc resolves to Gmail at delivery time, it fails before contacting
   the provider.

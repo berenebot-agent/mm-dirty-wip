@@ -16,7 +16,7 @@ import { createRequire } from "node:module";
 import { defineChannelSetupContract } from "openclaw/plugin-sdk/channel-setup";
 import { DEFAULT_ACCOUNT_ID, normalizeAccountId, patchScopedAccountConfig } from "openclaw/plugin-sdk/setup";
 import { formatErrorMessage } from "openclaw/plugin-sdk/error-runtime";
-import { normalizeBaseUrl } from "./accounts.js";
+import { checkBaseUrl, normalizeBaseUrl } from "./accounts.js";
 import type { CoreConfig } from "./types.js";
 
 const require = createRequire(import.meta.url);
@@ -37,6 +37,11 @@ type ClaimResult = {
   kind?: string;
 };
 
+/** Returns why a base URL was refused, or "" when it is acceptable. */
+function baseUrlRefusal(value: unknown): string {
+  return checkBaseUrl(value).refusal;
+}
+
 /** Parses a setup URL or bare code into a base URL and code. */
 export function parseSetupCode(params: { code: string; baseUrl?: string }): {
   baseUrl: string;
@@ -56,11 +61,21 @@ export function parseSetupCode(params: { code: string; baseUrl?: string }): {
       throw new Error("Mammoth Mail setup URL is missing its #code fragment");
     }
     url.hash = "";
+    // A setup URL for a remote plaintext host is refused by name, so the
+    // operator knows to reissue the code over https rather than recheck the typo.
+    const refusal = baseUrlRefusal(url.toString());
+    if (refusal) {
+      throw new Error(refusal);
+    }
     const baseUrl = normalizeBaseUrl(url.toString());
     if (!baseUrl) {
       throw new Error("Mammoth Mail setup URL is invalid");
     }
     return { baseUrl, code };
+  }
+  const refusal = baseUrlRefusal(params.baseUrl);
+  if (refusal) {
+    throw new Error(refusal);
   }
   const baseUrl = normalizeBaseUrl(params.baseUrl);
   if (!baseUrl) {
@@ -83,7 +98,17 @@ export async function claimMammothMailSetupCode(params: {
   fetchImpl?: typeof fetch;
 }): Promise<ClaimResult> {
   const gatewayId = params.gatewayId?.trim() || generateGatewayId();
-  const endpoint = `${params.baseUrl.replace(/\/+$/, "")}/relay/enroll`;
+  // The enrollment POST carries the one-time code in its body, so it never
+  // leaves for a remote host in clear text, even when called directly.
+  const refusal = baseUrlRefusal(params.baseUrl);
+  if (refusal) {
+    throw new Error(refusal);
+  }
+  const baseUrl = normalizeBaseUrl(params.baseUrl);
+  if (!baseUrl) {
+    throw new Error("Mammoth Mail setup requires a valid https base URL");
+  }
+  const endpoint = `${baseUrl}/relay/enroll`;
   const fetchImpl = params.fetchImpl ?? fetch;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30_000);
@@ -126,6 +151,7 @@ export const mammothMailSetupAdapter = {
   singleAccountKeysToMove: ["baseUrl", "gatewayId", "agentId"],
   resolveAccountId: ({ accountId }: { accountId?: string }) =>
     normalizeAccountId(accountId || DEFAULT_ACCOUNT_ID),
+  /** Refuses a plaintext remote connector before it is written to config. */
   prepareAccountConfigInput: async ({
     cfg,
     input,
@@ -160,7 +186,7 @@ export const mammothMailSetupAdapter = {
       return null;
     }
     if (!normalizeBaseUrl(input.baseUrl)) {
-      return "Mammoth Mail requires --base-url";
+      return baseUrlRefusal(input.baseUrl) || "Mammoth Mail requires --base-url";
     }
     if (!input.gatewayId?.trim()) {
       return "Mammoth Mail requires --gateway-id";
@@ -178,8 +204,12 @@ export const mammothMailSetupAdapter = {
     cfg: CoreConfig;
     accountId: string;
     input: MammothMailSetupInput;
-  }) =>
-    patchScopedAccountConfig({
+  }) => {
+    const refusal = baseUrlRefusal(input.baseUrl);
+    if (refusal) {
+      throw new Error(refusal);
+    }
+    return patchScopedAccountConfig({
       cfg: cfg as never,
       channelKey: "mammothmail",
       accountId,
@@ -192,7 +222,8 @@ export const mammothMailSetupAdapter = {
         ...(input.secret?.trim() ? { secret: input.secret.trim() } : {}),
         ...(input.name?.trim() ? { name: input.name.trim() } : {}),
       },
-    }),
+    });
+  },
 };
 
 export const mammothMailSetupContract = defineChannelSetupContract({

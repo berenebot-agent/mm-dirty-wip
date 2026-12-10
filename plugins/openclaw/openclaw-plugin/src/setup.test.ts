@@ -57,7 +57,7 @@ test("named-account setup writes credentials under accounts", () => {
     cfg: {},
     accountId: "uat-pr25",
     input: {
-      baseUrl: "http://mail.example.com",
+      baseUrl: "https://mail.example.com",
       gatewayId: "gw-test",
       secret: "secret-test",
     },
@@ -67,12 +67,100 @@ test("named-account setup writes credentials under accounts", () => {
     accounts: {
       "uat-pr25": {
         enabled: true,
-        baseUrl: "http://mail.example.com",
+        baseUrl: "https://mail.example.com",
         gatewayId: "gw-test",
         secret: "secret-test",
       },
     },
   });
+});
+
+test("named-account setup drops a plaintext remote base URL", () => {
+  assert.throws(
+    () =>
+      mammothMailSetupAdapter.applyAccountConfig({
+        cfg: {},
+        accountId: "remote",
+        input: {
+          baseUrl: "http://mail.example.com",
+          gatewayId: "gw-test",
+          secret: "secret-test",
+        },
+      }),
+    /https/iu,
+  );
+  // Loopback development is still written through unchanged.
+  const patched = mammothMailSetupAdapter.applyAccountConfig({
+    cfg: {},
+    accountId: "local",
+    input: {
+      baseUrl: "http://127.0.0.1:8081",
+      gatewayId: "gw-test",
+      secret: "secret-test",
+    },
+  });
+  const channel = patched.channels?.mammothmail as { accounts?: Record<string, unknown> };
+  assert.equal(
+    (channel.accounts?.local as { baseUrl?: string } | undefined)?.baseUrl,
+    "http://127.0.0.1:8081",
+  );
+});
+
+test("manual setup rejects a plaintext remote base URL", () => {
+  const result = mammothMailSetupAdapter.validateInput({
+    cfg: {},
+    accountId: "default",
+    input: { baseUrl: "http://mail.example.com", gatewayId: "gw", secret: "s" },
+  });
+  assert.match(String(result), /https/iu);
+  assert.equal(
+    mammothMailSetupAdapter.validateInput({
+      cfg: {},
+      accountId: "default",
+      input: { baseUrl: "https://mail.example.com", gatewayId: "gw", secret: "s" },
+    }),
+    null,
+  );
+  assert.equal(
+    mammothMailSetupAdapter.validateInput({
+      cfg: {},
+      accountId: "default",
+      input: { baseUrl: "http://127.0.0.1:8081", gatewayId: "gw", secret: "s" },
+    }),
+    null,
+  );
+});
+
+test("parseSetupCode rejects a plaintext remote setup code", () => {
+  for (const code of [
+    "http://mail.example.com/#abc123",
+    "http://192.168.1.10:8081/#abc123",
+  ]) {
+    assert.throws(() => parseSetupCode({ code }), /HTTPS/iu, `${code} was accepted`);
+  }
+  // A bare code with a plaintext remote --base-url is refused the same way.
+  assert.throws(
+    () => parseSetupCode({ code: "abc123", baseUrl: "http://mail.example.com" }),
+    /HTTPS/iu,
+  );
+  // Loopback development and https still work.
+  assert.equal(
+    parseSetupCode({ code: "http://127.0.0.1:8081/#abc123" }).baseUrl,
+    "http://127.0.0.1:8081",
+  );
+  assert.equal(
+    parseSetupCode({ code: "https://mail.example.com/#abc123" }).baseUrl,
+    "https://mail.example.com",
+  );
+});
+
+test("setup validation rejects a plaintext remote setup code", () => {
+  const result = mammothMailSetupAdapter.validateInput({
+    cfg: {},
+    accountId: "default",
+    input: { code: "http://mail.example.com/#abc123" },
+  });
+  assert.match(String(result), /HTTPS/iu);
 });
 
 test("promotes the paired default before adding a named connector", () => {
@@ -101,8 +189,8 @@ test("promotes the paired default before adding a named connector", () => {
 });
 
 test("parseSetupCode reads the base URL from a setup URL fragment", () => {
-  const parsed = parseSetupCode({ code: "http://mail.example.com/#abc123" });
-  assert.equal(parsed.baseUrl, "http://mail.example.com");
+  const parsed = parseSetupCode({ code: "https://mail.example.com/#abc123" });
+  assert.equal(parsed.baseUrl, "https://mail.example.com");
   assert.equal(parsed.code, "abc123");
 });
 
@@ -122,20 +210,33 @@ test("claimMammothMailSetupCode posts the code and returns credentials", async (
     });
   }) as unknown as typeof fetch;
   const result = await claimMammothMailSetupCode({
-    baseUrl: "http://mail.example.com/",
+    baseUrl: "https://mail.example.com/",
     code: "abc",
     gatewayId: "gw-x",
     fetchImpl,
   });
-  assert.equal(calls[0].url, "http://mail.example.com/relay/enroll");
+  assert.equal(calls[0].url, "https://mail.example.com/relay/enroll");
   assert.deepEqual(JSON.parse(calls[0].body), { enrollmentToken: "abc", gatewayId: "gw-x" });
   assert.equal(result.secret, "sec");
+});
+
+test("claimMammothMailSetupCode refuses a plaintext remote base URL", async () => {
+  const calls: string[] = [];
+  const fetchImpl = (async (url: string) => {
+    calls.push(String(url));
+    return new Response(JSON.stringify({ secret: "sec" }), { status: 200 });
+  }) as unknown as typeof fetch;
+  await assert.rejects(
+    () => claimMammothMailSetupCode({ baseUrl: "http://mail.example.com", code: "x", fetchImpl }),
+    /HTTPS/iu,
+  );
+  assert.deepEqual(calls, []);
 });
 
 test("claimMammothMailSetupCode surfaces an expired code", async () => {
   const fetchImpl = (async () => new Response("no", { status: 403 })) as unknown as typeof fetch;
   await assert.rejects(
-    () => claimMammothMailSetupCode({ baseUrl: "http://mail.example.com", code: "x", fetchImpl }),
+    () => claimMammothMailSetupCode({ baseUrl: "https://mail.example.com", code: "x", fetchImpl }),
     /invalid, expired or already used/,
   );
 });
