@@ -154,10 +154,13 @@ networks you trust. This policy is based on the peer address Mammoth Mail sees;
 Docker NAT or a TCP proxy can make an external connection appear private. It is
 not a substitute for restricting network access.
 
-The repository Compose example publishes port 587. Remove that mapping for
-container-only access, or bind it to a trusted host LAN address and restrict it
-with your firewall. Do not forward plaintext SMTP to the internet. For public
-or untrusted networks, enable STARTTLS and require TLS as described below.
+The repository Compose example leaves host port 587 unpublished. To connect
+from the Docker host, uncomment the loopback mapping. For trusted LAN clients,
+bind the mapping to a trusted host LAN address and restrict it with your
+firewall. If host port 587 is already in use, leave the mapping commented out
+or choose another host port before recreating the container. Remove any custom
+host mapping when disabling the listener. For public or untrusted networks,
+enable STARTTLS and require TLS as described below.
 Clients that require encryption also need TLS configured, even on a private
 network. If the default listener port is busy, the application skips it with a
 warning; an explicit address is fatal instead. Set `SMTP_SUBMISSION_ADDR=off`
