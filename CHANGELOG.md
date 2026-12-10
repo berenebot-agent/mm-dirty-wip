@@ -8,6 +8,16 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Added
 
+- **Custom From names (opt-in per inbox).** An inbox can allow senders to
+  supply a per-message From display name: the inbox settings dialog gains an
+  **Allow custom From name** checkbox under Display name, and
+  `PATCH /v1/inboxes/{id}` accepts `allow_custom_from_name`. When on, the
+  send, reply, forward and draft endpoints accept `from_name`, and SMTP
+  submissions keep the display name already present in their From header.
+  When off (the default), a supplied name is ignored and the alias or inbox
+  display name is used, exactly as before. A name used while the flag is on
+  is capped at 128 characters with no control characters.
+
 - **SMTP submission.** Connect applications over port 587 without managing
   certificates on trusted private networks. Authentication is always required,
   with a dedicated inbox-scoped Owner or Assistant credential. STARTTLS is
@@ -90,6 +100,8 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 - Select all works after a live mailbox refresh, and an in-flight refresh
   preserves a selection made while it was loading.
+- Assistant SMTP submissions retain the custom From name on drafts when the
+  inbox allows custom names.
 - **The Add client role matrix keeps every column on screen.** A long inbox
   address, or a domain on the catch-all-sending inbox, could push the
   None/Read/Assistant/Owner controls past the right edge of the dialog, leaving

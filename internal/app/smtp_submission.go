@@ -34,6 +34,18 @@ func (s *Service) SubmitSMTP(ctx context.Context, p model.Principal, in SendInpu
 	if err != nil {
 		return err
 	}
+	// The submission's From display name passes through only when the inbox
+	// allows custom From names; when it does, validate it here so a bad name
+	// is a clean submission rejection rather than a downstream failure. When
+	// the flag is off the name is dropped by the send/draft gates downstream,
+	// matching how SMTP names were treated before custom names existed.
+	if inbox.AllowCustomFromName && strings.TrimSpace(in.FromName) != "" {
+		name, nerr := store.NormalizeCustomFromName(in.FromName)
+		if nerr != nil {
+			return fmt.Errorf("%w: %s", ErrSMTPUnsupported, nerr.Error())
+		}
+		in.FromName = name
+	}
 	if strings.TrimSpace(in.Subject) == "" || len(in.To) == 0 || (strings.TrimSpace(in.Text) == "" && strings.TrimSpace(in.HTML) == "") {
 		return fmt.Errorf("%w: a subject, To recipient and body are required", ErrSMTPUnsupported)
 	}
@@ -72,8 +84,9 @@ func (s *Service) SubmitSMTP(ctx context.Context, p model.Principal, in SendInpu
 
 	// Clean up a partial SMTP draft so a temporary response can be retried.
 	draft, err := s.Store.CreateDraft(ctx, p, model.Draft{
-		InboxID: in.InboxID, FromAddress: in.FromAddress, To: in.To, CC: in.CC,
-		BCC: in.BCC, ReplyTo: in.ReplyTo, Subject: in.Subject, Text: in.Text, HTML: in.HTML,
+		InboxID: in.InboxID, FromAddress: in.FromAddress, FromName: in.FromName,
+		To: in.To, CC: in.CC, BCC: in.BCC, ReplyTo: in.ReplyTo,
+		Subject: in.Subject, Text: in.Text, HTML: in.HTML,
 	})
 	if err != nil {
 		return err

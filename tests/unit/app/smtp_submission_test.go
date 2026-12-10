@@ -148,7 +148,10 @@ func TestSMTPSubmission(t *testing.T) {
 	}
 
 	a := open(sasl.NewLoginClient(assistant.ID, assistantPassword))
-	multipart := strings.Replace(raw(box.Address), "\r\n\r\nDisk full\r\n",
+	if err := svc.Store.SetInboxAllowCustomFromName(ctx, user.AccountID, box.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	multipart := strings.Replace(raw("Reporter Bot <"+box.Address+">"), "\r\n\r\nDisk full\r\n",
 		"\r\nContent-Type: multipart/mixed; boundary=m\r\n\r\n--m\r\nContent-Type: text/plain\r\n\r\nDisk full\r\n--m\r\nContent-Type: text/plain\r\nContent-Disposition: attachment; filename=log.txt\r\n\r\nlog contents\r\n--m--\r\n", 1)
 	if err := submit(a, box.Address, multipart, "to@outside.test"); err != nil {
 		t.Fatal(err)
@@ -156,6 +159,9 @@ func TestSMTPSubmission(t *testing.T) {
 	drafts, err := svc.Store.ListDrafts(ctx, admin, box.ID)
 	if err != nil || len(drafts) != 1 || drafts[0].Status != model.DraftStatusPendingApproval {
 		t.Fatalf("assistant did not request approval: %+v, %v", drafts, err)
+	}
+	if got := drafts[0].FromName; got != "Reporter Bot" {
+		t.Fatalf("assistant draft From name = %q, want Reporter Bot", got)
 	}
 	atts, err := svc.Store.ListDraftAttachments(ctx, admin, drafts[0].ID)
 	if err != nil || len(atts) != 1 || atts[0].Filename != "log.txt" {
@@ -183,6 +189,31 @@ func TestSMTPSubmission(t *testing.T) {
 	handoff, err := svc.Store.LatestAssistantHandlingForDraft(ctx, user.AccountID, drafts[0].ID)
 	if err != nil || handoff == nil || handoff.Mode != model.AuthoringRemoteDraft || handoff.Publication != model.HandoffPending {
 		t.Fatalf("connected Assistant submission did not queue a remote draft: %+v, %v", handoff, err)
+	}
+
+	// The From header's display name passes through only when the inbox
+	// allows custom From names: silently replaced by the inbox name while
+	// off, kept once on.
+	if err := svc.Store.SetInboxAllowCustomFromName(ctx, user.AccountID, box.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	named := raw("Alerts Bot <" + box.Address + ">")
+	if err := submit(c, box.Address, named, "to@outside.test"); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = svc.Store.ListOutbox(ctx, admin, box.ID, 10)
+	if err != nil || len(rows) != 2 || rows[0].From.Name != "Hermes" {
+		t.Fatalf("display name honoured while flag off: %+v, %v", rows, err)
+	}
+	if err := svc.Store.SetInboxAllowCustomFromName(ctx, user.AccountID, box.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := submit(c, box.Address, named, "to@outside.test"); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = svc.Store.ListOutbox(ctx, admin, box.ID, 10)
+	if err != nil || len(rows) != 3 || rows[0].From.Name != "Alerts Bot" {
+		t.Fatalf("display name not passed through while flag on: %+v, %v", rows, err)
 	}
 
 	nextPassword, err := svc.Store.RotateSMTPClient(ctx, user.AccountID, owner.ID)

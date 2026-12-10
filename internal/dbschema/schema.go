@@ -147,6 +147,18 @@ const SMTPClients = `CREATE TABLE smtp_clients (
 
 const SMTPClientsHash = "d70d4419306b0e08b41beb624974b1b0ff8f1853e81268474587d658e5377abf"
 
+// AllowCustomFromName lets an inbox opt in to per-message From display names:
+// a send, draft or SMTP submission may supply from_name, which then replaces
+// the alias/inbox display name for that message only. It defaults to 0 (off),
+// so existing inboxes keep the resolved-name-only behaviour and a supplied
+// name is ignored. The column is additive; a replay must drop it first (ADD
+// COLUMN has no IF NOT EXISTS form), as the lineage-replay tests do alongside
+// deleting the marker.
+const AllowCustomFromName = `ALTER TABLE inboxes ADD COLUMN allow_custom_from_name INTEGER NOT NULL DEFAULT 0;`
+
+// AllowCustomFromNameHash pins the schema after the custom-from-name column.
+const AllowCustomFromNameHash = "f0b8024af7ae0eace74ec1189f65e1c19e26daeb8d9e4e4e82edcd7e11cb6863"
+
 type migration struct {
 	version string
 	sql     string
@@ -164,6 +176,7 @@ func migrations() []migration {
 		{"007", InboxReplyTo, InboxReplyToHash},
 		{"008", InboxRecipientPolicy, InboxRecipientPolicyHash},
 		{"009", SMTPClients, SMTPClientsHash},
+		{"010", AllowCustomFromName, AllowCustomFromNameHash},
 	}
 }
 

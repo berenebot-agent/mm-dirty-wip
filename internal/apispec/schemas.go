@@ -449,6 +449,7 @@ var schemas = map[string]any{
 		"local_part":                      str("Local part."),
 		"address":                         str("Full address."),
 		"display_name":                    str("Display name."),
+		"allow_custom_from_name":          boolean("Whether senders may supply a per-message From display name (from_name); when false a supplied name is ignored."),
 		"enabled":                         boolean("Whether the inbox accepts mail."),
 		"allowed_senders":                 stringList("Allowed sender patterns when sender_restricted."),
 		"sender_restricted":               boolean("Whether the allowed-senders list is enforced."),
@@ -495,6 +496,7 @@ var schemas = map[string]any{
 		"trash_retention_days":            map[string]any{"type": "integer", "nullable": true, "description": "Override retention; null restores inheritance."},
 		"storage_quota_bytes":             map[string]any{"type": "integer", "nullable": true, "description": "Override storage cap; null removes it."},
 		"display_name":                    str("Display name."),
+		"allow_custom_from_name":          boolean("Allow per-message From display names supplied as from_name; absent leaves unchanged."),
 		"enabled":                         boolean("Whether the inbox accepts mail."),
 		"allowed_senders":                 stringList("Allowed sender patterns when sender_restricted."),
 		"sender_restricted":               boolean("Enforce the allowed-senders list."),
@@ -608,6 +610,7 @@ var schemas = map[string]any{
 		"inbox_id":    str("Inbox id; required unless from identifies one accessible inbox or a non-admin key owns exactly one inbox."),
 		"from":        str("Compatibility inbox address selector; optional when inbox_id is supplied."),
 		"sender":      str("From identity: the inbox primary or one of its aliases."),
+		"from_name":   str("Optional per-message From display name. Honoured only when the inbox allows custom From names (allow_custom_from_name); otherwise ignored in favour of the alias or inbox display name."),
 		"to":          stringOrArray("Required: at least one recipient; a single address or a list."),
 		"cc":          stringOrArray("Optional Cc recipients; a single address or a list."),
 		"bcc":         stringOrArray("Optional Bcc recipients; a single address or a list."),
@@ -620,6 +623,7 @@ var schemas = map[string]any{
 
 	"ReplyBody": obj(map[string]any{
 		"sender":      str("From identity: the inbox primary or one of its aliases."),
+		"from_name":   str("Optional per-message From display name. Honoured only when the inbox allows custom From names (allow_custom_from_name); otherwise ignored."),
 		"to":          stringOrArray("Explicit reply recipients. Required when direction is unknown; otherwise defaults to the sender for inbound mail or the original To recipients for outbound mail."),
 		"cc":          stringOrArray("Optional Cc recipients; a single address or a list."),
 		"bcc":         stringOrArray("Optional Bcc recipients; a single address or a list."),
@@ -632,6 +636,7 @@ var schemas = map[string]any{
 
 	"ForwardBody": obj(map[string]any{
 		"sender":      str("From identity, with the same permissions as send/reply."),
+		"from_name":   str("Optional per-message From display name. Honoured only when the inbox allows custom From names (allow_custom_from_name); otherwise ignored."),
 		"to":          stringOrArray("Required: at least one recipient; a single address or a list."),
 		"cc":          stringOrArray("Optional Cc recipients; a single address or a list."),
 		"bcc":         stringOrArray("Optional Bcc recipients; a single address or a list."),
@@ -680,7 +685,7 @@ var schemas = map[string]any{
 		"reply_to_message_id": str("Message being replied to."),
 		"from_address":        str("Chosen From address."),
 		"sender":              str("Alias for from_address."),
-		"from_name":           str("From display name (compatibility)."),
+		"from_name":           str("Optional per-message From display name. Honoured only when the inbox allows custom From names (allow_custom_from_name); otherwise ignored. On a patch, an explicit empty string clears back to the resolved name."),
 		"to":                  stringList("To recipients."),
 		"cc":                  stringList("Cc recipients."),
 		"bcc":                 stringList("Bcc recipients."),
@@ -713,6 +718,7 @@ var schemas = map[string]any{
 		"reply_to_message_id": str("Message being replied to."),
 		"from_address":        str("Chosen From address."),
 		"sender":              str("Alias for from_address."),
+		"from_name":           str("Optional per-message From display name, applied before the draft is frozen. Honoured only when the inbox allows custom From names (allow_custom_from_name); otherwise ignored."),
 		"to":                  stringList("To recipients."),
 		"cc":                  stringList("Cc recipients."),
 		"bcc":                 stringList("Bcc recipients."),

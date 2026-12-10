@@ -286,6 +286,7 @@ func (s *Server) apiInbox(w http.ResponseWriter, r *http.Request) {
 		}
 		var in struct {
 			DisplayName            *string            `json:"display_name"`
+			AllowCustomFromName    *bool              `json:"allow_custom_from_name"`
 			Enabled                *bool              `json:"enabled"`
 			AllowedSenders         *[]string          `json:"allowed_senders"`
 			SenderRestricted       *bool              `json:"sender_restricted"`
@@ -378,6 +379,12 @@ func (s *Server) apiInbox(w http.ResponseWriter, r *http.Request) {
 		if err := s.Service.Store.UpdateInbox(r.Context(), p, id, display, in.Enabled); err != nil {
 			mapStoreError(w, err)
 			return
+		}
+		if in.AllowCustomFromName != nil {
+			if err := s.Service.Store.SetInboxAllowCustomFromName(r.Context(), p.AccountID, id, *in.AllowCustomFromName); err != nil {
+				mapStoreError(w, err)
+				return
+			}
 		}
 		// allowed_senders implies restriction when sender_restricted is absent,
 		// preserving the pre-toggle API contract for older clients.
@@ -1492,6 +1499,7 @@ func (s *Server) apiSend(w http.ResponseWriter, r *http.Request) {
 		// sending identity (primary or an alias) once the inbox is known.
 		From        string               `json:"from"`
 		Sender      string               `json:"sender"`
+		FromName    string               `json:"from_name,omitempty"`
 		To          stringList           `json:"to"`
 		CC          stringList           `json:"cc,omitempty"`
 		BCC         stringList           `json:"bcc,omitempty"`
@@ -1527,7 +1535,7 @@ func (s *Server) apiSend(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "inbox_id or from is required")
 		return
 	}
-	res, err := s.Service.Send(r.Context(), p, app.SendInput{InboxID: in.InboxID, FromAddress: in.Sender, To: []string(in.To), CC: []string(in.CC), BCC: []string(in.BCC), ReplyTo: []string(in.ReplyTo), Subject: in.Subject, Text: in.Text, HTML: in.HTML, Attachments: in.Attachments}, idemKey(r))
+	res, err := s.Service.Send(r.Context(), p, app.SendInput{InboxID: in.InboxID, FromAddress: in.Sender, FromName: in.FromName, To: []string(in.To), CC: []string(in.CC), BCC: []string(in.BCC), ReplyTo: []string(in.ReplyTo), Subject: in.Subject, Text: in.Text, HTML: in.HTML, Attachments: in.Attachments}, idemKey(r))
 	if err != nil {
 		mapStoreError(w, err)
 		return
@@ -1551,6 +1559,7 @@ func (s *Server) apiMessageSend(w http.ResponseWriter, r *http.Request, forward 
 	}
 	var in struct {
 		Sender      string               `json:"sender"`
+		FromName    string               `json:"from_name,omitempty"`
 		To          stringList           `json:"to,omitempty"`
 		CC          stringList           `json:"cc,omitempty"`
 		BCC         stringList           `json:"bcc,omitempty"`
@@ -1563,7 +1572,7 @@ func (s *Server) apiMessageSend(w http.ResponseWriter, r *http.Request, forward 
 	if !decodeJSONLimit(w, r, &in, s.Service.Config.MaxMessageBytes*2) {
 		return
 	}
-	input := app.SendInput{InboxID: m.InboxID, FromAddress: in.Sender, To: []string(in.To), CC: []string(in.CC), BCC: []string(in.BCC), ReplyTo: []string(in.ReplyTo), Subject: in.Subject, Text: in.Text, HTML: in.HTML, Attachments: in.Attachments}
+	input := app.SendInput{InboxID: m.InboxID, FromAddress: in.Sender, FromName: in.FromName, To: []string(in.To), CC: []string(in.CC), BCC: []string(in.BCC), ReplyTo: []string(in.ReplyTo), Subject: in.Subject, Text: in.Text, HTML: in.HTML, Attachments: in.Attachments}
 	if forward {
 		input.ForwardOfMessageID = m.ID
 	} else {
@@ -1762,7 +1771,7 @@ func (s *Server) apiDraftSend(w http.ResponseWriter, r *http.Request) {
 		mapStoreError(w, store.ErrForbidden)
 		return
 	}
-	if !missing && (in.To != nil || in.CC != nil || in.BCC != nil || in.ReplyTo != nil || in.Subject != nil || in.Text != nil || in.HTML != nil || in.FromAddress != "" || in.Sender != "") {
+	if !missing && (in.To != nil || in.CC != nil || in.BCC != nil || in.ReplyTo != nil || in.Subject != nil || in.Text != nil || in.HTML != nil || in.FromAddress != "" || in.Sender != "" || in.FromName != nil) {
 		if _, err = s.Service.Store.UpdateDraft(r.Context(), p, patchDraft(in, d)); err != nil {
 			mapStoreError(w, err)
 			return
@@ -1796,7 +1805,7 @@ func (s *Server) apiDraftRequestSend(w http.ResponseWriter, r *http.Request) {
 	}
 	// Optional body overrides and attachments are applied before freezing, so an
 	// assistant can edit and submit in one request.
-	if in.To != nil || in.CC != nil || in.BCC != nil || in.ReplyTo != nil || in.Subject != nil || in.Text != nil || in.HTML != nil || in.FromAddress != "" || in.Sender != "" {
+	if in.To != nil || in.CC != nil || in.BCC != nil || in.ReplyTo != nil || in.Subject != nil || in.Text != nil || in.HTML != nil || in.FromAddress != "" || in.Sender != "" || in.FromName != nil {
 		if _, err = s.Service.Store.UpdateDraft(r.Context(), p, patchDraft(in, d)); err != nil {
 			mapStoreError(w, err)
 			return

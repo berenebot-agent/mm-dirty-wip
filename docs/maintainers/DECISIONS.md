@@ -6919,3 +6919,40 @@ application fields. Owner submissions use the API send service. Assistant
 submissions use draft creation and the configured send-request workflow.
 SMTP success follows durable handoff. Outbound adapters and the worker
 continue to deliver accepted messages through their existing interfaces.
+
+## D171 — Per-inbox opt-in for custom From display names (migration 010)
+
+**Decision:** An inbox may opt in (`allow_custom_from_name`, default off) to
+per-message From display names. When on, a send, reply, forward or draft may
+supply `from_name`, and an SMTP submission's From header name passes through;
+the supplied name replaces the alias/inbox display name for that message
+only. When off, a supplied name is silently ignored and the resolved name is
+used — the behaviour before this decision — so existing SMTP clients that
+always send their configured name never break. A supplied name, when
+honoured, must be at most 128 characters with no control characters
+(commas are allowed; net/mail quotes them). Ignoring-while-off is not an
+error; an invalid name while on is rejected (400 on the API, 554 on SMTP).
+The flag is evaluated when a name is ingested (send call, SMTP DATA, draft
+save): a draft stores the name it was gated with, frozen into the approval
+fingerprint, so turning the flag off later does not rewrite a draft already
+awaiting approval. The inbox settings dialog carries an "Allow custom From
+name" checkbox under Display name, and `PATCH /v1/inboxes/{id}` accepts
+`allow_custom_from_name` at the same Owner level as `display_name`.
+
+**Reason:** D034 made the display name purely a property of the sending
+identity. Operators running shared or role inboxes through API/SMTP clients
+need the per-message variance that mainstream clients (Outlook lambdas,
+transactional senders) emit by default, without renaming the inbox or
+minting an alias per name. Keeping it opt-in per inbox preserves D034's
+default guarantee — nobody can present an arbitrary name from an inbox that
+did not ask for it — while the fingerprint/approval machinery already in
+place freezes and shows the exact name that will be sent. This partially
+supersedes D034's "property of the sending identity" rule; D034's alias
+names, fallback order and operator control otherwise stand.
+
+**Complexity:** Qualitative. Adds migration 010
+(`inboxes.allow_custom_from_name`, default 0), ingestion gates in the send
+path and draft store, `from_name` on the send/reply/forward/draft-write
+request bodies, SMTP header-name passthrough, the settings checkbox, and
+tests at the store, app, HTTP, SMTP-wire and schema-lineage levels. No new
+dependency or runtime service; transports already consumed the stored name.

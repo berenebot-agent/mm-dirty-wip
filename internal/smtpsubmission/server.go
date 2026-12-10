@@ -178,7 +178,10 @@ func (s *session) Data(r io.Reader) error {
 		return authError(err)
 	}
 	to, cc, bcc := recipients(s.recipients, msg.To, msg.CC)
-	in := app.SendInput{InboxID: inboxID, FromAddress: s.from, To: to, CC: cc, BCC: bcc,
+	// FromName carries the submitted header's display name through; the send
+	// and draft gates honour it only when the inbox allows custom From
+	// names, and SubmitSMTP validates it in that case.
+	in := app.SendInput{InboxID: inboxID, FromAddress: s.from, FromName: msg.From.Name, To: to, CC: cc, BCC: bcc,
 		ReplyTo: msg.ReplyTo, Subject: msg.Subject, Text: msg.Text, HTML: msg.HTML}
 	for _, att := range msg.Attachments {
 		in.Attachments = append(in.Attachments, app.SendAttachment{Filename: att.Filename, ContentType: att.ContentType, Content: att.Content})

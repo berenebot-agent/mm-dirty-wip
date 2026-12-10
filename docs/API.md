@@ -1390,8 +1390,14 @@ Common failures use the JSON error envelope with a stable `code`:
 `sender` (optional) selects the From identity: the inbox's primary address or
 one of its aliases. When it is an alias on another domain, the sending provider
 is resolved from that alias domain's configuration. The From display name is the
-alias's `alias_names` entry, falling back to the inbox `display_name`. An
-address that is neither the primary nor an alias is rejected with `403`. Omit
+alias's `alias_names` entry, falling back to the inbox `display_name`.
+`from_name` (optional) overrides that display name for this message only, but
+only when the inbox has `allow_custom_from_name` enabled (see PATCH
+`/v1/inboxes/{id}`); otherwise it is ignored. An invalid `from_name` (control
+characters, or over 128 characters) is rejected with `400` on an inbox that
+allows custom names. The same field is accepted on reply, forward and draft
+writes. An address that is neither the primary nor an alias is rejected with
+`403`. Omit
 `sender` to send from the inbox primary (or its `default_sender`, when set for
 UI compose).
 
@@ -2046,7 +2052,7 @@ Generated from `internal/apispec`; do not edit by hand.
 | GET | /v1/inboxes | List inboxes | read |
 | POST | /v1/inboxes | Create an inbox (Admin) | admin |
 | GET | /v1/inboxes/{id} | Get an inbox | read |
-| PATCH | /v1/inboxes/{id} | Update an inbox (display_name, enabled, allowed_senders, sender_restricted, allowed_recipients, recipient_restricted, recipient_violation, approver_email, aliases, alias_names, default_sender, reply_to, trash_retention_days, storage_quota_bytes, auto_mark_read_on_delivery, auto_trash_after_delivery_hours, delivery_trigger) | owner |
+| PATCH | /v1/inboxes/{id} | Update an inbox (display_name, allow_custom_from_name, enabled, allowed_senders, sender_restricted, allowed_recipients, recipient_restricted, recipient_violation, approver_email, aliases, alias_names, default_sender, reply_to, trash_retention_days, storage_quota_bytes, auto_mark_read_on_delivery, auto_trash_after_delivery_hours, delivery_trigger) | owner |
 | DELETE | /v1/inboxes/{id} | Delete an inbox (Admin) | admin |
 | POST | /v1/inboxes/{id}/trash/empty | Empty an inbox's Trash (Assistant/Owner) | assistant |
 

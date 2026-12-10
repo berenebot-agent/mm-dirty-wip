@@ -129,13 +129,15 @@ func snapshot(t *testing.T, db *sql.DB) map[string][]string {
 	return out
 }
 
-// unapplySchemaMigrations drops the objects migrations 005 to 009 create, and
+// unapplySchemaMigrations drops the objects migrations 005 to 010 create, and
 // their markers, so a reopen replays them. Every lineage-replay test needs this
 // alongside its own marker deletes: neither CREATE INDEX nor ADD COLUMN has an
 // IF NOT EXISTS form on this lineage, so a replay that reached them with the
 // objects still present would fail.
 func unapplySchemaMigrations(t *testing.T, db *sql.DB) {
 	t.Helper()
+	exec(t, db, `ALTER TABLE inboxes DROP COLUMN allow_custom_from_name`)
+	exec(t, db, `DELETE FROM schema_migrations WHERE version='010'`)
 	exec(t, db, `DROP TABLE smtp_clients`)
 	exec(t, db, `DELETE FROM schema_migrations WHERE version='009'`)
 	exec(t, db, `ALTER TABLE inboxes DROP COLUMN allowed_recipients_json`)
@@ -266,7 +268,7 @@ func TestFreshBaselineAndRestart(t *testing.T) {
 	if err := dbschema.Validate(context.Background(), db); err != nil {
 		t.Fatal(err)
 	}
-	if scalar(t, db, `SELECT count(*) FROM schema_migrations`) != 9 || scalar(t, db, `PRAGMA user_version`) != 1 {
+	if scalar(t, db, `SELECT count(*) FROM schema_migrations`) != 10 || scalar(t, db, `PRAGMA user_version`) != 1 {
 		t.Fatal("fresh database did not get exactly the public baseline")
 	}
 	if scalar(t, db, `SELECT count(*) FROM sqlite_schema WHERE name IN ('api_keys','api_key_mailbox_roles','hermes_connections','external_aliases','one_accounts','system_settings','outbound_credentials','inbound_credentials','idx_inboxes_id_account')`) != 0 {

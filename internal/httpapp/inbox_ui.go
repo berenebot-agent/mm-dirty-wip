@@ -153,7 +153,7 @@ const draftReviewBody = `<div class="toolbar"><a href="/ui/inboxes/{{.Inbox.ID}}
 <section class="card review-card"><div class="review-head"><h1>Review draft</h1>
 {{if .ReviewDraft.SendRequest.ApproverEmail}}{{if eq .ReviewDraft.SendRequest.NotificationStatus "failed"}}<p><span class="pill danger">Notification failed</span> The approval email to {{.ReviewDraft.SendRequest.ApproverEmail}} could not be delivered.</p>{{else if eq .ReviewDraft.SendRequest.NotificationStatus "queued"}}<p><span class="pill amber">Notification queued</span> The approval email to {{.ReviewDraft.SendRequest.ApproverEmail}} has not been handed to the outbound path yet.</p>{{else}}<p><span class="pill amber">Awaiting approval</span> Requested from {{.ReviewDraft.SendRequest.ApproverEmail}}{{if .ReviewDraft.SendRequest.TokenExpiresAt}} · expires {{mailDate .ReviewDraft.SendRequest.TokenExpiresAt}}{{end}}</p>{{end}}{{else}}<p><span class="pill amber">Awaiting approval</span> Requested by {{.ReviewDraft.SendRequest.RequestedBy}} · {{mailDate .ReviewDraft.SendRequest.RequestedAt}}</p>{{end}}{{if .ReviewInvalidReply}}<p><span class="pill danger">Reply rejected</span> The last approval reply ({{.ReviewInvalidReply.Action}}) was not applied: {{.ReviewInvalidReply.Reason}} · {{mailDate .ReviewInvalidReply.CreatedAt}}. This request is still pending.</p>{{end}}</div>
 <p class="review-ask">{{if .ReviewDraft.SendRequest.RequestedBy}}<b>{{.ReviewDraft.SendRequest.RequestedBy}}</b> asks to send this email. {{end}}Approving releases it for sending exactly as shown below. The content is frozen while the request is pending.</p>
-<dl class="draftmeta"><dt>From</dt><dd>{{if .ReviewDraft.FromAddress}}{{.ReviewDraft.FromAddress}}{{else}}{{.Inbox.Address}}{{end}}</dd><dt>To</dt><dd>{{join .ReviewDraft.To ", "}}</dd>{{if .ReviewDraft.CC}}<dt>Cc</dt><dd>{{join .ReviewDraft.CC ", "}}</dd>{{end}}{{if .ReviewDraft.BCC}}<dt>Bcc</dt><dd>{{join .ReviewDraft.BCC ", "}}</dd>{{end}}{{if .ReviewDraft.ReplyTo}}<dt>Reply-To</dt><dd>{{join .ReviewDraft.ReplyTo ", "}}</dd>{{end}}<dt>Subject</dt><dd class="draftmeta-subject">{{if .ReviewDraft.Subject}}{{.ReviewDraft.Subject}}{{else}}(no subject){{end}}</dd><dt>Attachments</dt><dd>{{if .ComposeNote}}{{.ComposeNote}}{{else}}None{{end}}</dd></dl>
+<dl class="draftmeta"><dt>From</dt><dd>{{if .ReviewDraft.FromName}}{{.ReviewDraft.FromName}} &lt;{{if .ReviewDraft.FromAddress}}{{.ReviewDraft.FromAddress}}{{else}}{{.Inbox.Address}}{{end}}&gt;{{else}}{{if .ReviewDraft.FromAddress}}{{.ReviewDraft.FromAddress}}{{else}}{{.Inbox.Address}}{{end}}{{end}}</dd><dt>To</dt><dd>{{join .ReviewDraft.To ", "}}</dd>{{if .ReviewDraft.CC}}<dt>Cc</dt><dd>{{join .ReviewDraft.CC ", "}}</dd>{{end}}{{if .ReviewDraft.BCC}}<dt>Bcc</dt><dd>{{join .ReviewDraft.BCC ", "}}</dd>{{end}}{{if .ReviewDraft.ReplyTo}}<dt>Reply-To</dt><dd>{{join .ReviewDraft.ReplyTo ", "}}</dd>{{end}}<dt>Subject</dt><dd class="draftmeta-subject">{{if .ReviewDraft.Subject}}{{.ReviewDraft.Subject}}{{else}}(no subject){{end}}</dd><dt>Attachments</dt><dd>{{if .ComposeNote}}{{.ComposeNote}}{{else}}None{{end}}</dd></dl>
 <label class="draftbody-label">Text body</label>
 <pre class="draftbody">{{if .ReviewDraft.Text}}{{.ReviewDraft.Text}}{{else}}(empty){{end}}</pre>
 {{if .ReviewDraft.HTML}}<label class="draftbody-label">HTML alternative (source)</label>
@@ -654,11 +654,16 @@ func (s *Server) uiDraftSave(w http.ResponseWriter, r *http.Request) {
 	action := r.Form.Get("action")
 	// A draft id Mammoth Mail does not hold may be a draft already placed in the
 	// connected mailbox's Drafts folder; the same save route edits it there.
+	savedFromName := ""
 	if draftID != "" {
-		if _, derr := s.Service.Store.GetDraft(r.Context(), p, draftID); derr != nil {
+		if old, derr := s.Service.Store.GetDraft(r.Context(), p, draftID); derr != nil {
 			if s.savePlacedDraftFromForm(w, r, p, box, draftID, in, action) {
 				return
 			}
+		} else {
+			// The compose form has no From-name field; keep the name the draft
+			// was saved with rather than resetting it to the resolved name.
+			savedFromName = old.FromName
 		}
 	}
 	if action == "send" {
@@ -691,7 +696,7 @@ func (s *Server) uiDraftSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Save draft: create or update.
-	d := model.Draft{InboxID: box.ID, FromAddress: in.FromAddress, To: in.To, CC: in.CC, BCC: in.BCC, ReplyTo: in.ReplyTo, Subject: in.Subject, Text: in.Text, HTML: in.HTML}
+	d := model.Draft{InboxID: box.ID, FromAddress: in.FromAddress, FromName: savedFromName, To: in.To, CC: in.CC, BCC: in.BCC, ReplyTo: in.ReplyTo, Subject: in.Subject, Text: in.Text, HTML: in.HTML}
 	if draftID != "" {
 		d.ID = draftID
 		d, err = s.Service.Store.UpdateDraft(r.Context(), p, d)
@@ -1475,6 +1480,9 @@ func (s *Server) uiComposeSend(w http.ResponseWriter, r *http.Request) {
 		d := model.Draft{InboxID: box.ID, FromAddress: in.FromAddress, To: in.To, CC: in.CC, BCC: in.BCC, ReplyTo: in.ReplyTo, Subject: in.Subject, Text: in.Text, HTML: in.HTML}
 		if id := r.Form.Get("draft_id"); id != "" {
 			d.ID = id
+			if old, derr := s.Service.Store.GetDraft(r.Context(), p, id); derr == nil {
+				d.FromName = old.FromName
+			}
 			d, err = s.Service.Store.UpdateDraft(r.Context(), p, d)
 		} else {
 			d, err = s.Service.Store.CreateDraft(r.Context(), p, d)

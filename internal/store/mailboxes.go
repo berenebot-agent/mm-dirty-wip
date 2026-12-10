@@ -566,7 +566,7 @@ func (s *Store) CreateInbox(ctx context.Context, accountID, domainID, localPart,
 // fullInboxSelectCols is the projection every full-inbox read shares. It uses
 // the domain name only for a domain inbox; a standalone inbox carries its own
 // address, so the domain join is a LEFT JOIN and d.name may be NULL.
-const fullInboxSelectCols = `i.id,i.account_id,i.kind,i.domain_id,i.local_part,COALESCE(d.name,''),i.address,i.display_name,i.enabled,i.allowed_senders_json,i.sender_restricted,i.require_authenticated,i.approver_email,i.default_sender,i.trash_retention_days,i.auto_mark_read_on_delivery,i.auto_trash_after_delivery_hours,i.delivery_trigger,i.created_at,i.storage_quota_bytes,i.storage_used_bytes,i.namespace,i.remote_host,i.remote_port,i.remote_username,i.remote_security,i.smtp_host,i.smtp_port,i.smtp_username,i.smtp_security,i.remote_configured,i.remote_sent_copy_enabled,i.remote_sent_copy_folder,i.remote_poll_seconds,i.remote_full_sync_minutes,i.reply_to_json,i.allowed_recipients_json,i.recipient_restricted,i.recipient_violation`
+const fullInboxSelectCols = `i.id,i.account_id,i.kind,i.domain_id,i.local_part,COALESCE(d.name,''),i.address,i.display_name,i.enabled,i.allowed_senders_json,i.sender_restricted,i.require_authenticated,i.approver_email,i.default_sender,i.trash_retention_days,i.auto_mark_read_on_delivery,i.auto_trash_after_delivery_hours,i.delivery_trigger,i.created_at,i.storage_quota_bytes,i.storage_used_bytes,i.namespace,i.remote_host,i.remote_port,i.remote_username,i.remote_security,i.smtp_host,i.smtp_port,i.smtp_username,i.smtp_security,i.remote_configured,i.remote_sent_copy_enabled,i.remote_sent_copy_folder,i.remote_poll_seconds,i.remote_full_sync_minutes,i.reply_to_json,i.allowed_recipients_json,i.recipient_restricted,i.recipient_violation,i.allow_custom_from_name`
 
 // scanFullInbox reads one row projected by fullInboxSelectCols. It resolves the
 // address and remote description and never queries further tables. The
@@ -575,13 +575,13 @@ const fullInboxSelectCols = `i.id,i.account_id,i.kind,i.domain_id,i.local_part,C
 func scanFullInbox(row interface{ Scan(...any) error }) (model.Inbox, error) {
 	var i model.Inbox
 	var domain, allowed, created, ns, rhost, ruser, rsec, shost, suser, ssec, sentCopyFolder, replyTo, allowedRecipients string
-	var enabled, restricted, requireAuth, autoMarkRead, remoteConfigured, sentCopyEnabled, recipientRestricted int
+	var enabled, restricted, requireAuth, autoMarkRead, remoteConfigured, sentCopyEnabled, recipientRestricted, allowCustomFromName int
 	var rport, sport int
 	var domainID sql.NullString
 	var trashRetention, autoTrashHours, storageQuota sql.NullInt64
 	var storageUsed int64
 	var remotePollSeconds, remoteFullSyncMinutes sql.NullInt64
-	if err := row.Scan(&i.ID, &i.AccountID, &i.Kind, &domainID, &i.LocalPart, &domain, &i.Address, &i.DisplayName, &enabled, &allowed, &restricted, &requireAuth, &i.ApproverEmail, &i.DefaultSender, &trashRetention, &autoMarkRead, &autoTrashHours, &i.DeliveryTrigger, &created, &storageQuota, &storageUsed, &ns, &rhost, &rport, &ruser, &rsec, &shost, &sport, &suser, &ssec, &remoteConfigured, &sentCopyEnabled, &sentCopyFolder, &remotePollSeconds, &remoteFullSyncMinutes, &replyTo, &allowedRecipients, &recipientRestricted, &i.RecipientViolation); err != nil {
+	if err := row.Scan(&i.ID, &i.AccountID, &i.Kind, &domainID, &i.LocalPart, &domain, &i.Address, &i.DisplayName, &enabled, &allowed, &restricted, &requireAuth, &i.ApproverEmail, &i.DefaultSender, &trashRetention, &autoMarkRead, &autoTrashHours, &i.DeliveryTrigger, &created, &storageQuota, &storageUsed, &ns, &rhost, &rport, &ruser, &rsec, &shost, &sport, &suser, &ssec, &remoteConfigured, &sentCopyEnabled, &sentCopyFolder, &remotePollSeconds, &remoteFullSyncMinutes, &replyTo, &allowedRecipients, &recipientRestricted, &i.RecipientViolation, &allowCustomFromName); err != nil {
 		return model.Inbox{}, err
 	}
 	i.DomainID = domainID.String
@@ -598,6 +598,7 @@ func scanFullInbox(row interface{ Scan(...any) error }) (model.Inbox, error) {
 	i.SenderRestricted = restricted != 0
 	i.AllowedRecipients = decodeStrings(allowedRecipients)
 	i.RecipientRestricted = recipientRestricted != 0
+	i.AllowCustomFromName = allowCustomFromName != 0
 	i.RecipientViolation = model.RecipientViolationBlock
 	i.RequireAuthenticated = requireAuth != 0
 	i.AutoMarkReadOnDelivery = autoMarkRead != 0
@@ -794,6 +795,20 @@ func (s *Store) UpdateInbox(ctx context.Context, p model.Principal, id, display 
 func (s *Store) UpgradeInboxDisplayName(ctx context.Context, accountID, id, display string) error {
 	_, err := s.write.ExecContext(ctx, `UPDATE inboxes SET display_name=? WHERE account_id=? AND id=? AND display_name=address`, strings.TrimSpace(display), accountID, id)
 	return err
+}
+
+// SetInboxAllowCustomFromName toggles whether senders may supply a
+// per-message From display name (from_name) for this inbox. When false, a
+// supplied name is ignored and the alias or inbox display name is used.
+func (s *Store) SetInboxAllowCustomFromName(ctx context.Context, accountID, inboxID string, allow bool) error {
+	res, err := s.write.ExecContext(ctx, `UPDATE inboxes SET allow_custom_from_name=? WHERE id=? AND account_id=?`, boolInt(allow), inboxID, accountID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func (s *Store) SetInboxDisplayName(ctx context.Context, accountID, id, display string) error {
@@ -1025,6 +1040,31 @@ type AliasInput struct {
 
 // maxAliasDisplayName bounds an alias's sender display name.
 const maxAliasDisplayName = 128
+
+// maxCustomFromName bounds a caller-supplied From display name.
+const maxCustomFromName = 128
+
+// NormalizeCustomFromName trims and validates a caller-supplied From display
+// name: the from_name field on sends and drafts, or the display name on an
+// SMTP submission's From header. An empty value means "no custom name".
+// Control characters are rejected because they would corrupt the From
+// header. Commas are allowed (unlike alias names): net/mail quotes a display
+// name containing one, and real-world names carry them.
+func NormalizeCustomFromName(raw string) (string, error) {
+	v := strings.TrimSpace(raw)
+	if v == "" {
+		return "", nil
+	}
+	if len([]rune(v)) > maxCustomFromName {
+		return "", fmt.Errorf("from_name is too long")
+	}
+	for _, r := range v {
+		if r < 0x20 || r == 0x7f {
+			return "", fmt.Errorf("from_name contains control characters")
+		}
+	}
+	return v, nil
+}
 
 // NormalizeAliasDisplayName trims and validates an alias's sender display name.
 // An empty value clears it (falling back to the inbox name). Control characters

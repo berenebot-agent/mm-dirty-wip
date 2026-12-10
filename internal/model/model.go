@@ -144,7 +144,12 @@ type Inbox struct {
 	// standalone inbox.
 	Address     string `json:"address"`
 	DisplayName string `json:"display_name"`
-	Enabled     bool   `json:"enabled"`
+	// AllowCustomFromName, when set, lets a send, draft or SMTP submission
+	// supply its own From display name (from_name) for that message. When it
+	// is false (the default), a supplied name is ignored and the alias or
+	// inbox display name is used.
+	AllowCustomFromName bool `json:"allow_custom_from_name,omitempty"`
+	Enabled             bool `json:"enabled"`
 	// Namespace is the selected remote namespace/root a standalone inbox syncs
 	// (for example "INBOX" or "ALL"). Empty for a domain inbox.
 	Namespace string `json:"namespace,omitempty"`

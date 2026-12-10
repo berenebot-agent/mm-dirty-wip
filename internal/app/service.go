@@ -1734,8 +1734,11 @@ type SendInput struct {
 	// FromAddress selects the sender: the inbox primary (empty or matching) or
 	// one of its aliases. The provider is resolved from the chosen address's
 	// domain, which may differ from the inbox's. FromName optionally overrides
-	// the alias/inbox display name (used when resending a frozen draft). Neither
-	// is accepted from API JSON; handlers map their own fields onto them.
+	// the alias/inbox display name, but only when the inbox allows custom From
+	// names; a frozen draft's stored name is honoured regardless of the flag
+	// (it was gated when the draft was saved, and approvals cover exactly the
+	// reviewed content). Neither field is decoded from API JSON into this
+	// struct; handlers map their own fields onto them.
 	FromAddress string   `json:"-"`
 	FromName    string   `json:"-"`
 	To          []string `json:"to,omitempty"`
@@ -1954,6 +1957,20 @@ func (s *Service) sendWithLimit(ctx context.Context, accountID string, in SendIn
 	from, sendingTarget, err = s.Store.ResolveSendingTarget(ctx, accountID, inbox.ID, in.SenderKeyID, in.FromAddress)
 	if err != nil {
 		return SendResult{}, err
+	}
+	// Ingestion gate for a caller-supplied display name: honoured (validated)
+	// only when the inbox allows custom From names, silently dropped
+	// otherwise. A frozen draft send (DraftID set) carries the name stored
+	// with the draft, already gated and validated at save time.
+	if in.DraftID == "" && in.FromName != "" && inbox.AllowCustomFromName {
+		name, nerr := store.NormalizeCustomFromName(in.FromName)
+		if nerr != nil {
+			return SendResult{}, nerr
+		}
+		in.FromName = name
+	}
+	if in.DraftID == "" && !inbox.AllowCustomFromName {
+		in.FromName = ""
 	}
 	if in.FromName != "" {
 		from.Name = in.FromName

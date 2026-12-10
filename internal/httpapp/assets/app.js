@@ -5118,6 +5118,10 @@ function clearUrlParams(names) {
         deleteBtn.dataset.address = btn.dataset.address || '';
       }
       display.value = btn.dataset.name || '';
+      var customFromNameEl = document.getElementById('inbox-edit-custom-from-name');
+      if (customFromNameEl) {
+        customFromNameEl.checked = btn.dataset.allowCustomFromName === '1';
+      }
       address.value = btn.dataset.address || '';
       dlg._inboxKind = btn.dataset.kind || 'domain';
       populateRemoteTabs(btn);
