@@ -660,9 +660,7 @@ func (s *Server) uiDraftSave(w http.ResponseWriter, r *http.Request) {
 			if s.savePlacedDraftFromForm(w, r, p, box, draftID, in, action) {
 				return
 			}
-		} else {
-			// The compose form has no From-name field; keep the name the draft
-			// was saved with rather than resetting it to the resolved name.
+		} else if in.FromAddress == "" || strings.EqualFold(in.FromAddress, old.FromAddress) {
 			savedFromName = old.FromName
 		}
 	}
@@ -1480,7 +1478,8 @@ func (s *Server) uiComposeSend(w http.ResponseWriter, r *http.Request) {
 		d := model.Draft{InboxID: box.ID, FromAddress: in.FromAddress, To: in.To, CC: in.CC, BCC: in.BCC, ReplyTo: in.ReplyTo, Subject: in.Subject, Text: in.Text, HTML: in.HTML}
 		if id := r.Form.Get("draft_id"); id != "" {
 			d.ID = id
-			if old, derr := s.Service.Store.GetDraft(r.Context(), p, id); derr == nil {
+			if old, derr := s.Service.Store.GetDraft(r.Context(), p, id); derr == nil &&
+				(in.FromAddress == "" || strings.EqualFold(in.FromAddress, old.FromAddress)) {
 				d.FromName = old.FromName
 			}
 			d, err = s.Service.Store.UpdateDraft(r.Context(), p, d)

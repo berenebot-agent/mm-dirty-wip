@@ -102,6 +102,8 @@ All notable changes to Mammoth Mail are documented here. This project follows
   containing Bcc resolves to Gmail at delivery time, it fails before contacting
   the provider.
 - Inbox settings PATCH requests roll back all changes if any field fails.
+- The web draft editor preserves a stored custom From name when the sender
+  address stays the same and resolves the display name when switching aliases.
 - Select all works after a live mailbox refresh, and an in-flight refresh
   preserves a selection made while it was loading.
 - Assistant SMTP submissions retain the custom From name on drafts when the

@@ -2207,7 +2207,7 @@ func (s *Service) SendDraft(ctx context.Context, p model.Principal, draftID stri
 	// The draft remembers its chosen managed sender. A caller that requested a
 	// genuinely different address re-resolves; an empty request keeps the draft's
 	// sender.
-	if in.FromAddress == "" {
+	if in.FromAddress == "" || strings.EqualFold(strings.TrimSpace(in.FromAddress), d.FromAddress) {
 		in.FromAddress = d.FromAddress
 		in.FromName = d.FromName
 	}
