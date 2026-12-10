@@ -1372,12 +1372,13 @@ least one recipient, `subject` must be non-empty, and at least one of `text` or
 identity; `from` selects an inbox and is not a From identity.
 
 `reply_to` (optional, a single address or an array of at most 5) sets the
-message's `Reply-To` header for this message only, so replies go there instead
-of to the From address. Reply-To is not an authenticated identity, so unlike
-`sender` it may be any valid address on any domain and needs no alias or DNS
-setup; it does not affect SPF, DKIM or DMARC alignment. An unparseable address
-is rejected with `400`. Brevo accepts only one Reply-To address, so a message
-with several fails permanently on a Brevo connector.
+message's `Reply-To` header. When omitted or empty, the inbox's default Reply-To
+is used if set; otherwise replies go to the From address. Reply-To is not an
+authenticated identity, so unlike `sender` it may be any valid address on any
+domain and needs no alias or DNS setup; it does not affect SPF, DKIM or DMARC
+alignment. An unparseable address is rejected with `400`. Brevo accepts only
+one Reply-To address, so a message with several fails permanently on a Brevo
+connector.
 
 Common failures use the JSON error envelope with a stable `code`:
 
