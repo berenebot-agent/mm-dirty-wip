@@ -90,6 +90,33 @@ func TestLoadRejectsNonPositiveTimeouts(t *testing.T) {
 	}
 }
 
+func TestLoadRejectsOverflowingTimeouts(t *testing.T) {
+	// 18446744074s wraps to ~290ms when converted to a time.Duration before
+	// validation, which would pass the positivity (and 4-minute
+	// revalidation) checks on the converted values; the raw seconds must be
+	// rejected instead. The summary interval also refuses the mirror-image
+	// negative overflow, since a negative value legitimately disables it.
+	for _, tc := range []struct{ name, value string }{
+		{"MX_AUTH_TIMEOUT_SECONDS", "18446744074"},
+		{"MX_RESOLVE_TIMEOUT_SECONDS", "18446744074"},
+		{"MX_INGEST_TIMEOUT_SECONDS", "18446744074"},
+		{"MX_REVALIDATE_SECONDS", "18446744074"},
+		{"MX_READ_TIMEOUT_SECONDS", "18446744074"},
+		{"MX_WRITE_TIMEOUT_SECONDS", "18446744074"},
+		{"MX_DATA_TIMEOUT_SECONDS", "18446744074"},
+		{"MX_DNS_TIMEOUT_SECONDS", "18446744074"},
+		{"DIALMX_SUMMARY_SECONDS", "18446744074"},
+		{"DIALMX_SUMMARY_SECONDS", "-18446744074"},
+	} {
+		t.Run(tc.name+"="+tc.value, func(t *testing.T) {
+			_, err := loadWith(t, map[string]string{tc.name: tc.value})
+			if err == nil || !strings.Contains(err.Error(), tc.name) {
+				t.Fatalf("%s=%s: err=%v, want startup error naming the variable", tc.name, tc.value, err)
+			}
+		})
+	}
+}
+
 func TestLoadRejectsUnpairedCertificates(t *testing.T) {
 	if _, err := loadWith(t, map[string]string{"DIALMX_TLS_CERT": ""}); err == nil || !strings.Contains(err.Error(), "DIALMX_TLS") {
 		t.Fatalf("expected unpaired listener cert error, got %v", err)

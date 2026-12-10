@@ -83,6 +83,13 @@ func TestLoadRejectsGarbageEnvValues(t *testing.T) {
 		{"MX_VERIFY_SPF", "nah"},
 		{"MX_READ_TIMEOUT_SECONDS", "abc"},
 		{"MX_READ_TIMEOUT_SECONDS", "-1"},
+		// Duration overflow: 18446744074s wraps to ~290ms when converted to
+		// a time.Duration before validation, so only a raw-range check
+		// rejects it.
+		{"MX_READ_TIMEOUT_SECONDS", "18446744074"},
+		{"MX_WRITE_TIMEOUT_SECONDS", "18446744074"},
+		{"MX_DATA_TIMEOUT_SECONDS", "18446744074"},
+		{"MX_DNS_TIMEOUT_SECONDS", "18446744074"},
 		{"MX_MAX_RECIPIENTS", "many"},
 	} {
 		t.Run(tc.name+"="+tc.value, func(t *testing.T) {

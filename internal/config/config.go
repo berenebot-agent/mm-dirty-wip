@@ -145,6 +145,17 @@ type Config struct {
 	TelemetryDeployment string
 }
 
+// The largest whole-unit values that convert to a time.Duration without
+// overflowing an int64. Duration-backed env integers are validated against
+// these bounds on the raw value, before conversion: a wrapped product can
+// land on a small positive duration and pass the sign checks applied to the
+// converted values.
+const (
+	maxDurationSeconds = math.MaxInt64 / int64(time.Second)
+	maxDurationHours   = math.MaxInt64 / int64(time.Hour)
+	maxDurationDays    = math.MaxInt64 / int64(24*time.Hour)
+)
+
 func Load() (Config, error) {
 	receiverEnabled, err := strconv.ParseBool(env("DEDICATED_RECEIVER_ENABLE", "true"))
 	if err != nil {
@@ -182,6 +193,7 @@ func Load() (Config, error) {
 	forceHTTPS := ev.boolValue("FORCE_HTTPS", false)
 	noIndex := ev.boolValue("NOINDEX", false)
 	relayRequireBearer := ev.boolValue("RELAY_REQUIRE_CALLER_AUTH", false)
+	smtpSubmissionRequireTLS := ev.boolValue("SMTP_SUBMISSION_REQUIRE_TLS", false)
 	allowPrivateOutbound := ev.boolValue("ALLOW_PRIVATE_OUTBOUND", true)
 	maxMessageBytes := ev.int64Value("MAX_MESSAGE_BYTES", 30<<20)
 	defaultQuotaBytes := ev.int64Value("DEFAULT_STORAGE_QUOTA_BYTES", 100<<20)
@@ -207,54 +219,78 @@ func Load() (Config, error) {
 	if ev.err != nil {
 		return Config{}, ev.err
 	}
+	// Validate the raw duration integers before they are converted to
+	// time.Duration values below, so an overflowing product can never wrap
+	// into a small positive timeout that passes the sign checks on the
+	// converted durations. SessionTTL keeps its tighter operational cap
+	// here too, ahead of its conversion.
+	if sessionTTLHours < 1 || sessionTTLHours > 87600 {
+		return Config{}, fmt.Errorf("SESSION_TTL_HOURS must be between 1 and 87600, got %d", sessionTTLHours)
+	}
+	if approvalExpiryHours < 0 || int64(approvalExpiryHours) > maxDurationHours {
+		return Config{}, fmt.Errorf("APPROVAL_EXPIRY_HOURS must be zero or greater and must not overflow a duration, got %d", approvalExpiryHours)
+	}
+	if int64(bodyReadTimeoutSeconds) > maxDurationSeconds || int64(bodyReadTimeoutSeconds) < -maxDurationSeconds {
+		return Config{}, fmt.Errorf("BODY_READ_TIMEOUT_SECONDS is too large")
+	}
+	if int64(outboundHTTPTimeoutSeconds) > maxDurationSeconds || int64(outboundHTTPTimeoutSeconds) < -maxDurationSeconds {
+		return Config{}, fmt.Errorf("OUTBOUND_HTTP_TIMEOUT_SECONDS is too large")
+	}
+	if int64(webhookRetryWindowDays) > maxDurationDays || int64(webhookRetryWindowDays) < -maxDurationDays {
+		return Config{}, fmt.Errorf("WEBHOOK_RETRY_WINDOW_DAYS is too large")
+	}
+	if int64(mxReceiptRetentionHours) > maxDurationHours || int64(mxReceiptRetentionHours) < -maxDurationHours {
+		return Config{}, fmt.Errorf("MX_RECEIPT_RETENTION_HOURS is too large")
+	}
 	cfg := Config{
-		ListenAddr:              env("LISTEN_ADDR", ":8081"),
-		BaseURL:                 baseURL,
-		DedicatedReceiverEnable: receiverEnabled,
-		DedicatedReceiverPort:   receiverPort,
-		DedicatedReceiverURL:    receiverURL,
-		MicrosoftClientID:       strings.TrimSpace(env("MICROSOFT_CLIENT_ID", "1b20bf22-8552-44a8-b4ff-1fabddafab02")),
-		MicrosoftTenantID:       env("MICROSOFT_TENANT_ID", "common"),
-		baseHost:                baseHost,
-		DataDir:                 env("DATA_DIR", "/data"),
-		Mode:                    strings.ToLower(env("MODE", "selfhosted")),
-		AllowRegistration:       allowRegistration,
-		TrustProxyHeaders:       trustProxyHeaders,
-		ForceHTTPS:              forceHTTPS,
-		NoIndex:                 noIndex,
-		AppEncryptionKey:        strings.TrimSpace(os.Getenv("APP_ENCRYPTION_KEY")),
-		AdminEmail:              admin.email,
-		AdminPassword:           admin.password,
-		AdminAccountName:        admin.accountName,
-		MaxMessageBytes:         maxMessageBytes,
-		DefaultQuotaBytes:       defaultQuotaBytes,
-		SessionTTL:              time.Duration(sessionTTLHours) * time.Hour,
-		RelayRequireBearer:      relayRequireBearer,
-		LoginLimitPerMinute:     loginLimit,
-		SendLimitPerMinute:      sendLimit,
-		RegisterLimitPerMinute:  registerLimit,
-		AllowPrivateOutbound:    allowPrivateOutbound,
-		InboundConcurrency:      inboundConcurrency,
-		MaxMultipartParts:       maxMultipartParts,
-		MaxMIMEDepth:            maxMIMEDepth,
-		MaxMIMEParts:            maxMIMEParts,
-		MaxHeaderLines:          maxHeaderLines,
-		MaxHeaderBytes:          maxHeaderBytes,
-		BodyReadTimeout:         time.Duration(bodyReadTimeoutSeconds) * time.Second,
-		OutboundHTTPTimeout:     time.Duration(outboundHTTPTimeoutSeconds) * time.Second,
-		OutboundConcurrency:     outboundConcurrency,
-		RemoteSyncConcurrency:   remoteSyncConcurrency,
-		ApprovalExpiryHours:     approvalExpiryHours,
-		WebhookRetryWindow:      time.Duration(webhookRetryWindowDays) * 24 * time.Hour,
-		MXReceiptRetention:      time.Duration(mxReceiptRetentionHours) * time.Hour,
-		MXUID:                   mxUID,
-		MXGID:                   mxGID,
-		InboundTLSCertFile:      strings.TrimSpace(os.Getenv("INBOUND_TLS_CERT_FILE")),
-		InboundTLSKeyFile:       strings.TrimSpace(os.Getenv("INBOUND_TLS_KEY_FILE")),
-		DialMXCAFile:            strings.TrimSpace(os.Getenv("DIALMX_CA_FILE")),
-		DNSFallbackServers:      dnsFallbackServers,
-		Build:                   strings.TrimSpace(os.Getenv("MAIL_BUILD")),
-		TelemetryDeployment:     strings.ToLower(strings.TrimSpace(os.Getenv("TELEMETRY_DEPLOYMENT"))),
+		ListenAddr:               env("LISTEN_ADDR", ":8081"),
+		BaseURL:                  baseURL,
+		DedicatedReceiverEnable:  receiverEnabled,
+		DedicatedReceiverPort:    receiverPort,
+		DedicatedReceiverURL:     receiverURL,
+		MicrosoftClientID:        strings.TrimSpace(env("MICROSOFT_CLIENT_ID", "1b20bf22-8552-44a8-b4ff-1fabddafab02")),
+		MicrosoftTenantID:        env("MICROSOFT_TENANT_ID", "common"),
+		baseHost:                 baseHost,
+		DataDir:                  env("DATA_DIR", "/data"),
+		Mode:                     strings.ToLower(env("MODE", "selfhosted")),
+		SMTPSubmissionRequireTLS: smtpSubmissionRequireTLS,
+		AllowRegistration:        allowRegistration,
+		TrustProxyHeaders:        trustProxyHeaders,
+		ForceHTTPS:               forceHTTPS,
+		NoIndex:                  noIndex,
+		AppEncryptionKey:         strings.TrimSpace(os.Getenv("APP_ENCRYPTION_KEY")),
+		AdminEmail:               admin.email,
+		AdminPassword:            admin.password,
+		AdminAccountName:         admin.accountName,
+		MaxMessageBytes:          maxMessageBytes,
+		DefaultQuotaBytes:        defaultQuotaBytes,
+		SessionTTL:               time.Duration(sessionTTLHours) * time.Hour,
+		RelayRequireBearer:       relayRequireBearer,
+		LoginLimitPerMinute:      loginLimit,
+		SendLimitPerMinute:       sendLimit,
+		RegisterLimitPerMinute:   registerLimit,
+		AllowPrivateOutbound:     allowPrivateOutbound,
+		InboundConcurrency:       inboundConcurrency,
+		MaxMultipartParts:        maxMultipartParts,
+		MaxMIMEDepth:             maxMIMEDepth,
+		MaxMIMEParts:             maxMIMEParts,
+		MaxHeaderLines:           maxHeaderLines,
+		MaxHeaderBytes:           maxHeaderBytes,
+		BodyReadTimeout:          time.Duration(bodyReadTimeoutSeconds) * time.Second,
+		OutboundHTTPTimeout:      time.Duration(outboundHTTPTimeoutSeconds) * time.Second,
+		OutboundConcurrency:      outboundConcurrency,
+		RemoteSyncConcurrency:    remoteSyncConcurrency,
+		ApprovalExpiryHours:      approvalExpiryHours,
+		WebhookRetryWindow:       time.Duration(webhookRetryWindowDays) * 24 * time.Hour,
+		MXReceiptRetention:       time.Duration(mxReceiptRetentionHours) * time.Hour,
+		MXUID:                    mxUID,
+		MXGID:                    mxGID,
+		InboundTLSCertFile:       strings.TrimSpace(os.Getenv("INBOUND_TLS_CERT_FILE")),
+		InboundTLSKeyFile:        strings.TrimSpace(os.Getenv("INBOUND_TLS_KEY_FILE")),
+		DialMXCAFile:             strings.TrimSpace(os.Getenv("DIALMX_CA_FILE")),
+		DNSFallbackServers:       dnsFallbackServers,
+		Build:                    strings.TrimSpace(os.Getenv("MAIL_BUILD")),
+		TelemetryDeployment:      strings.ToLower(strings.TrimSpace(os.Getenv("TELEMETRY_DEPLOYMENT"))),
 	}
 	if cfg.Mode != "selfhosted" {
 		return Config{}, fmt.Errorf("MODE must be selfhosted")
@@ -275,7 +311,6 @@ func Load() (Config, error) {
 	cfg.SMTPSubmissionHost = strings.TrimSpace(os.Getenv("SMTP_SUBMISSION_HOST"))
 	cfg.SMTPSubmissionCertFile = strings.TrimSpace(os.Getenv("SMTP_SUBMISSION_CERT_FILE"))
 	cfg.SMTPSubmissionKeyFile = strings.TrimSpace(os.Getenv("SMTP_SUBMISSION_KEY_FILE"))
-	cfg.SMTPSubmissionRequireTLS = strings.EqualFold(strings.TrimSpace(os.Getenv("SMTP_SUBMISSION_REQUIRE_TLS")), "true")
 	if cfg.SMTPSubmissionAddr != "" {
 		if _, _, err := net.SplitHostPort(cfg.SMTPSubmissionAddr); err != nil {
 			return Config{}, fmt.Errorf("invalid SMTP_SUBMISSION_ADDR: %w", err)
@@ -318,9 +353,6 @@ func Load() (Config, error) {
 	if cfg.RemoteSyncConcurrency < 1 || cfg.RemoteSyncConcurrency > 32 {
 		return Config{}, fmt.Errorf("REMOTE_SYNC_CONCURRENCY must be between 1 and 32")
 	}
-	if cfg.ApprovalExpiryHours < 0 {
-		return Config{}, fmt.Errorf("APPROVAL_EXPIRY_HOURS must be zero or greater")
-	}
 	// The legacy MX environment variables (MX_ENABLE, MX_RECEIVER_URL,
 	// DIALMX_CORE_KEY and the MX_* SMTP tunables) are no longer read or
 	// validated here: the persisted mx_settings row is the authoritative
@@ -331,9 +363,6 @@ func Load() (Config, error) {
 	}
 	if cfg.MXReceiptRetention <= 0 {
 		return Config{}, fmt.Errorf("MX_RECEIPT_RETENTION_HOURS must be positive")
-	}
-	if sessionTTLHours < 1 || sessionTTLHours > 87600 {
-		return Config{}, fmt.Errorf("SESSION_TTL_HOURS must be between 1 and 87600, got %d", sessionTTLHours)
 	}
 	if cfg.LoginLimitPerMinute < 0 || cfg.SendLimitPerMinute < 0 || cfg.RegisterLimitPerMinute < 0 {
 		return Config{}, fmt.Errorf("LOGIN_LIMIT_PER_MINUTE, SEND_LIMIT_PER_MINUTE and REGISTER_LIMIT_PER_MINUTE must not be negative (0 disables throttling)")

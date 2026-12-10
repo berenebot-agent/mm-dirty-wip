@@ -110,6 +110,15 @@ All notable changes to Mammoth Mail are documented here. This project follows
   warning. `FORCE_HTTPS=true` without `TRUSTED_PROXIES` is refused at startup
   (it previously redirect-looped behind a TLS-terminating proxy).
 
+- **SMTP submission TLS requirement and timeout overflow.**
+  `SMTP_SUBMISSION_REQUIRE_TLS` now uses the same strict boolean parser, so
+  `yes`/`1` really do require TLS, an invalid spelling fails startup naming
+  the variable, and unset/empty keeps optional TLS. Duration-backed
+  timeout values in the core, MX edge and standalone receiver are
+  range-checked on the raw integer before conversion, so an absurd value
+  that would wrap a `time.Duration` into a small positive timeout is
+  refused instead of silently taking effect.
+
 - **The Postmark webhook memory cap follows `MAX_MESSAGE_BYTES`.** The inbound
   JSON body cap is now 4x the configured message cap instead of a fixed
   120MB, so lowering the message cap also lowers the per-request memory

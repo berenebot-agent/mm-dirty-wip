@@ -2,6 +2,7 @@ package dialmx
 
 import (
 	"fmt"
+	"math"
 	"net/netip"
 	"net/url"
 	"os"
@@ -23,6 +24,14 @@ type Config struct {
 	Receiver                            receiver.Config
 }
 
+// maxDurationSeconds is the largest whole-seconds value that converts to a
+// time.Duration without overflowing an int64. Timeout env integers are
+// validated against it on the raw value, before conversion: a wrapped
+// product can land on a small positive duration that passes the <= 0 (and,
+// for the revalidation interval, the 4-minute ceiling) checks applied to
+// the converted values in validate().
+const maxDurationSeconds = math.MaxInt64 / int64(time.Second)
+
 func Load() (Config, error) {
 	// Strict parsing, as in internal/config: unset/empty keeps the default;
 	// an explicitly invalid value is an error naming the variable.
@@ -41,6 +50,10 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	c.Receiver.TrustedProxies = trusted
+	readTimeoutSeconds := ev.intValue("MX_READ_TIMEOUT_SECONDS", 60)
+	writeTimeoutSeconds := ev.intValue("MX_WRITE_TIMEOUT_SECONDS", 60)
+	dataTimeoutSeconds := ev.intValue("MX_DATA_TIMEOUT_SECONDS", 300)
+	dnsTimeoutSeconds := ev.intValue("MX_DNS_TIMEOUT_SECONDS", 10)
 	// The SMTP edge keeps the documented MX_* environment.
 	c.SMTP = mxagent.Config{
 		Hostname:        env("MX_HOSTNAME", "localhost"),
@@ -57,13 +70,8 @@ func Load() (Config, error) {
 		MaxStagingBytes: ev.int64Value("MX_STAGING_BYTES", 256<<20),
 		MaxRecipients:   ev.intValue("MX_MAX_RECIPIENTS", 100),
 		MaxConnections:  ev.intValue("MX_MAX_CONNECTIONS", 256),
-		ReadTimeout:     time.Duration(ev.intValue("MX_READ_TIMEOUT_SECONDS", 60)) * time.Second,
-		WriteTimeout:    time.Duration(ev.intValue("MX_WRITE_TIMEOUT_SECONDS", 60)) * time.Second,
-		DataTimeout:     time.Duration(ev.intValue("MX_DATA_TIMEOUT_SECONDS", 300)) * time.Second,
-		DNSTimeout:      time.Duration(ev.intValue("MX_DNS_TIMEOUT_SECONDS", 10)) * time.Second,
 	}
 	r := &c.Receiver
-	r.SMTP = c.SMTP
 	r.MaxDomainsPerConnection = ev.intValue("MX_MAX_DOMAINS_PER_CONNECTION", 128)
 	r.MaxTransactionsPerConnection = ev.intValue("MX_MAX_TRANSACTIONS_PER_CONNECTION", 16)
 	r.MaxTransactions = ev.intValue("MX_MAX_TRANSACTIONS", 128)
@@ -72,17 +80,56 @@ func Load() (Config, error) {
 	r.ConnWindowMax = ev.intValue("MX_PER_IP_CONN_WINDOW_MAX", 128)
 	r.MaxAuthConcurrent = ev.intValue("MX_PER_IP_AUTH_CONCURRENT", 16)
 	r.AuthWindowMax = ev.intValue("MX_PER_IP_AUTH_WINDOW_MAX", 256)
-	r.AuthTimeout = time.Duration(ev.intValue("MX_AUTH_TIMEOUT_SECONDS", 10)) * time.Second
-	r.ResolveTimeout = time.Duration(ev.intValue("MX_RESOLVE_TIMEOUT_SECONDS", 10)) * time.Second
-	r.IngestTimeout = time.Duration(ev.intValue("MX_INGEST_TIMEOUT_SECONDS", 180)) * time.Second
-	r.RevalidateInterval = time.Duration(ev.intValue("MX_REVALIDATE_SECONDS", 240)) * time.Second
+	authTimeoutSeconds := ev.intValue("MX_AUTH_TIMEOUT_SECONDS", 10)
+	resolveTimeoutSeconds := ev.intValue("MX_RESOLVE_TIMEOUT_SECONDS", 10)
+	ingestTimeoutSeconds := ev.intValue("MX_INGEST_TIMEOUT_SECONDS", 180)
+	revalidateSeconds := ev.intValue("MX_REVALIDATE_SECONDS", 240)
 	// The INFO heartbeat. 0 (or unset) selects the receiver's own default of
 	// five minutes; a negative value disables it, which is useful when the log
 	// is being consumed by a test harness that asserts an exact record set.
-	r.SummaryInterval = time.Duration(ev.intValue("DIALMX_SUMMARY_SECONDS", 300)) * time.Second
+	summarySeconds := ev.intValue("DIALMX_SUMMARY_SECONDS", 300)
 	if ev.err != nil {
 		return Config{}, ev.err
 	}
+	// Validate the raw timeout seconds before converting them to durations
+	// below, so an overflowing product can never wrap past these checks.
+	if readTimeoutSeconds < 1 || int64(readTimeoutSeconds) > maxDurationSeconds {
+		return Config{}, fmt.Errorf("MX_READ_TIMEOUT_SECONDS must be positive and must not overflow a duration")
+	}
+	if writeTimeoutSeconds < 1 || int64(writeTimeoutSeconds) > maxDurationSeconds {
+		return Config{}, fmt.Errorf("MX_WRITE_TIMEOUT_SECONDS must be positive and must not overflow a duration")
+	}
+	if dataTimeoutSeconds < 1 || int64(dataTimeoutSeconds) > maxDurationSeconds {
+		return Config{}, fmt.Errorf("MX_DATA_TIMEOUT_SECONDS must be positive and must not overflow a duration")
+	}
+	if dnsTimeoutSeconds < 1 || int64(dnsTimeoutSeconds) > maxDurationSeconds {
+		return Config{}, fmt.Errorf("MX_DNS_TIMEOUT_SECONDS must be positive and must not overflow a duration")
+	}
+	if authTimeoutSeconds < 1 || int64(authTimeoutSeconds) > maxDurationSeconds {
+		return Config{}, fmt.Errorf("MX_AUTH_TIMEOUT_SECONDS must be positive and must not overflow a duration")
+	}
+	if resolveTimeoutSeconds < 1 || int64(resolveTimeoutSeconds) > maxDurationSeconds {
+		return Config{}, fmt.Errorf("MX_RESOLVE_TIMEOUT_SECONDS must be positive and must not overflow a duration")
+	}
+	if ingestTimeoutSeconds < 1 || int64(ingestTimeoutSeconds) > maxDurationSeconds {
+		return Config{}, fmt.Errorf("MX_INGEST_TIMEOUT_SECONDS must be positive and must not overflow a duration")
+	}
+	if revalidateSeconds < 1 || revalidateSeconds > 240 {
+		return Config{}, fmt.Errorf("MX_REVALIDATE_SECONDS must be positive and at most 240")
+	}
+	if int64(summarySeconds) > maxDurationSeconds || int64(summarySeconds) < -maxDurationSeconds {
+		return Config{}, fmt.Errorf("DIALMX_SUMMARY_SECONDS is too large")
+	}
+	c.SMTP.ReadTimeout = time.Duration(readTimeoutSeconds) * time.Second
+	c.SMTP.WriteTimeout = time.Duration(writeTimeoutSeconds) * time.Second
+	c.SMTP.DataTimeout = time.Duration(dataTimeoutSeconds) * time.Second
+	c.SMTP.DNSTimeout = time.Duration(dnsTimeoutSeconds) * time.Second
+	r.AuthTimeout = time.Duration(authTimeoutSeconds) * time.Second
+	r.ResolveTimeout = time.Duration(resolveTimeoutSeconds) * time.Second
+	r.IngestTimeout = time.Duration(ingestTimeoutSeconds) * time.Second
+	r.RevalidateInterval = time.Duration(revalidateSeconds) * time.Second
+	r.SummaryInterval = time.Duration(summarySeconds) * time.Second
+	r.SMTP = c.SMTP
 	if err := c.validate(); err != nil {
 		return Config{}, err
 	}

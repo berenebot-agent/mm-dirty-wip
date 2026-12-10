@@ -6,6 +6,7 @@ package mxagent
 import (
 	"crypto/tls"
 	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -60,10 +61,36 @@ type Config struct {
 	DNSTimeout      time.Duration
 }
 
+// maxDurationSeconds is the largest whole-seconds value that converts to a
+// time.Duration without overflowing an int64. Timeout env integers are
+// validated against it on the raw value, before conversion: a wrapped
+// product can land on a small positive duration and pass a <= 0 check on
+// the converted value.
+const maxDurationSeconds = math.MaxInt64 / int64(time.Second)
+
 func Load() (Config, error) {
 	// Strict parsing, as in internal/config: unset/empty keeps the default;
 	// an explicitly invalid value is an error naming the variable.
 	ev := envReader{}
+	readTimeoutSeconds := ev.intValue("MX_READ_TIMEOUT_SECONDS", 60)
+	writeTimeoutSeconds := ev.intValue("MX_WRITE_TIMEOUT_SECONDS", 60)
+	dataTimeoutSeconds := ev.intValue("MX_DATA_TIMEOUT_SECONDS", 300)
+	dnsTimeoutSeconds := ev.intValue("MX_DNS_TIMEOUT_SECONDS", 10)
+	if ev.err != nil {
+		return Config{}, ev.err
+	}
+	if readTimeoutSeconds < 1 || int64(readTimeoutSeconds) > maxDurationSeconds {
+		return Config{}, fmt.Errorf("MX_READ_TIMEOUT_SECONDS must be positive and must not overflow a duration")
+	}
+	if writeTimeoutSeconds < 1 || int64(writeTimeoutSeconds) > maxDurationSeconds {
+		return Config{}, fmt.Errorf("MX_WRITE_TIMEOUT_SECONDS must be positive and must not overflow a duration")
+	}
+	if dataTimeoutSeconds < 1 || int64(dataTimeoutSeconds) > maxDurationSeconds {
+		return Config{}, fmt.Errorf("MX_DATA_TIMEOUT_SECONDS must be positive and must not overflow a duration")
+	}
+	if dnsTimeoutSeconds < 1 || int64(dnsTimeoutSeconds) > maxDurationSeconds {
+		return Config{}, fmt.Errorf("MX_DNS_TIMEOUT_SECONDS must be positive and must not overflow a duration")
+	}
 	cfg := Config{
 		Hostname:        env("MX_HOSTNAME", "localhost"),
 		ListenAddr:      env("MX_LISTEN_ADDR", ":2525"),
@@ -79,16 +106,13 @@ func Load() (Config, error) {
 		MaxStagingBytes: ev.int64Value("MX_STAGING_BYTES", 256<<20),
 		MaxRecipients:   ev.intValue("MX_MAX_RECIPIENTS", 100),
 		MaxConnections:  ev.intValue("MX_MAX_CONNECTIONS", 256),
-		ReadTimeout:     time.Duration(ev.intValue("MX_READ_TIMEOUT_SECONDS", 60)) * time.Second,
-		WriteTimeout:    time.Duration(ev.intValue("MX_WRITE_TIMEOUT_SECONDS", 60)) * time.Second,
-		DataTimeout:     time.Duration(ev.intValue("MX_DATA_TIMEOUT_SECONDS", 300)) * time.Second,
-		DNSTimeout:      time.Duration(ev.intValue("MX_DNS_TIMEOUT_SECONDS", 10)) * time.Second,
+		ReadTimeout:     time.Duration(readTimeoutSeconds) * time.Second,
+		WriteTimeout:    time.Duration(writeTimeoutSeconds) * time.Second,
+		DataTimeout:     time.Duration(dataTimeoutSeconds) * time.Second,
+		DNSTimeout:      time.Duration(dnsTimeoutSeconds) * time.Second,
 	}
 	if ev.err != nil {
 		return Config{}, ev.err
-	}
-	if cfg.ReadTimeout <= 0 || cfg.WriteTimeout <= 0 || cfg.DataTimeout <= 0 || cfg.DNSTimeout <= 0 {
-		return Config{}, fmt.Errorf("MX timeout settings must be positive")
 	}
 	if cfg.MaxMessageBytes < 1<<20 {
 		return Config{}, fmt.Errorf("MX_MAX_MESSAGE_BYTES is too small")

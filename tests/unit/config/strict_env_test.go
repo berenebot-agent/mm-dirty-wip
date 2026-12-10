@@ -52,6 +52,15 @@ func TestLoadRejectsInvalidEnvValues(t *testing.T) {
 		{"DEFAULT_STORAGE_QUOTA_BYTES", "-1"},
 		{"BODY_READ_TIMEOUT_SECONDS", "-1"},
 		{"WEBHOOK_RETRY_WINDOW_DAYS", "-2"},
+		{"SMTP_SUBMISSION_REQUIRE_TLS", "flase"},
+		// Duration overflow: each value wraps to a small positive duration
+		// (e.g. 18446744074s -> ~290ms) if converted before validation, so
+		// only a raw-range check rejects it.
+		{"BODY_READ_TIMEOUT_SECONDS", "18446744074"},
+		{"OUTBOUND_HTTP_TIMEOUT_SECONDS", "18446744074"},
+		{"WEBHOOK_RETRY_WINDOW_DAYS", "213504"},
+		{"MX_RECEIPT_RETENTION_HOURS", "5124096"},
+		{"APPROVAL_EXPIRY_HOURS", "5124096"},
 		{"OUTBOUND_CONCURRENCY", "lots"},
 	}
 	for _, tc := range cases {
@@ -85,6 +94,70 @@ func TestLoadAllowsZeroLimitsAndQuota(t *testing.T) {
 	}
 	if cfg.LoginLimitPerMinute != 0 || cfg.DefaultQuotaBytes != 0 || cfg.BodyReadTimeout != 0 {
 		t.Fatalf("zero values not carried: %+v", cfg)
+	}
+}
+
+func TestSMTPSubmissionRequireTLSStrictParsing(t *testing.T) {
+	// The strict boolean parser governs SMTP_SUBMISSION_REQUIRE_TLS like
+	// every other boolean: valid spellings mean what they say (yes/1 enable
+	// required TLS instead of silently evaluating to false), unset or empty
+	// keeps the optional-TLS default, and an invalid spelling is a startup
+	// error naming the variable.
+	for _, v := range []string{"true", "TRUE", "1", "yes", "on"} {
+		t.Run("true:"+v, func(t *testing.T) {
+			t.Setenv("BASE_URL", "https://mail.example.com")
+			t.Setenv("SMTP_SUBMISSION_CERT_FILE", "c.pem")
+			t.Setenv("SMTP_SUBMISSION_KEY_FILE", "k.pem")
+			t.Setenv("SMTP_SUBMISSION_REQUIRE_TLS", v)
+			cfg, err := config.Load()
+			if err != nil {
+				t.Fatalf("SMTP_SUBMISSION_REQUIRE_TLS=%q rejected: %v", v, err)
+			}
+			if !cfg.SMTPSubmissionRequireTLS {
+				t.Fatalf("SMTP_SUBMISSION_REQUIRE_TLS=%q did not require TLS", v)
+			}
+		})
+	}
+	for _, v := range []string{"false", "0", "no", "off", ""} {
+		t.Run("false:"+v, func(t *testing.T) {
+			t.Setenv("BASE_URL", "https://mail.example.com")
+			t.Setenv("SMTP_SUBMISSION_CERT_FILE", "c.pem")
+			t.Setenv("SMTP_SUBMISSION_KEY_FILE", "k.pem")
+			t.Setenv("SMTP_SUBMISSION_REQUIRE_TLS", v)
+			cfg, err := config.Load()
+			if err != nil {
+				t.Fatalf("SMTP_SUBMISSION_REQUIRE_TLS=%q rejected: %v", v, err)
+			}
+			if cfg.SMTPSubmissionRequireTLS {
+				t.Fatalf("SMTP_SUBMISSION_REQUIRE_TLS=%q must keep optional TLS", v)
+			}
+		})
+	}
+	for _, v := range []string{"flase", "tru", "2"} {
+		t.Run("invalid:"+v, func(t *testing.T) {
+			t.Setenv("BASE_URL", "https://mail.example.com")
+			t.Setenv("SMTP_SUBMISSION_CERT_FILE", "c.pem")
+			t.Setenv("SMTP_SUBMISSION_KEY_FILE", "k.pem")
+			t.Setenv("SMTP_SUBMISSION_REQUIRE_TLS", v)
+			_, err := config.Load()
+			if err == nil || !strings.Contains(err.Error(), "SMTP_SUBMISSION_REQUIRE_TLS") {
+				t.Fatalf("SMTP_SUBMISSION_REQUIRE_TLS=%q err=%v, want startup error naming the variable", v, err)
+			}
+		})
+	}
+	// yes/1 really do mean "require TLS": without a certificate pair the
+	// load must fail, not silently run optional TLS.
+	for _, v := range []string{"yes", "1"} {
+		t.Run("requires-cert:"+v, func(t *testing.T) {
+			t.Setenv("BASE_URL", "https://mail.example.com")
+			t.Setenv("SMTP_SUBMISSION_CERT_FILE", "")
+			t.Setenv("SMTP_SUBMISSION_KEY_FILE", "")
+			t.Setenv("SMTP_SUBMISSION_REQUIRE_TLS", v)
+			_, err := config.Load()
+			if err == nil || !strings.Contains(err.Error(), "SMTP_SUBMISSION_REQUIRE_TLS") {
+				t.Fatalf("SMTP_SUBMISSION_REQUIRE_TLS=%q without cert err=%v, want startup error", v, err)
+			}
+		})
 	}
 }
 
