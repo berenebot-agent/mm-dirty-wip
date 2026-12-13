@@ -519,6 +519,12 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Changed
 
+- **The outbox's Trash action is labelled and described honestly.** Every
+  outbox row now offers **Trash** as a labelled button beside **Retry** instead
+  of an unlabelled icon, and its confirmation reads "Move this message to
+  Trash? You can restore it later." The previous text ("Remove this message
+  from the outbox?") described the opposite of what the action does: it moves
+  the message to Trash, where it is restorable, rather than destroying it.
 - **A failed send now stays in the outbox with its error marker.** A terminal
   outbound failure used to write a local `MAILER-DAEMON` bounce into the inbox
   and trash the original, so the message was reachable only as a soft-deleted
