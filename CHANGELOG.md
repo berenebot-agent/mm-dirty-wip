@@ -519,6 +519,15 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Changed
 
+- **A failed send now stays in the outbox with its error marker.** A terminal
+  outbound failure used to write a local `MAILER-DAEMON` bounce into the inbox
+  and trash the original, so the message was reachable only as a soft-deleted
+  row. It now stays queued in the outbox carrying `status: failed`, its
+  `last_error` and its attempt count, shown with the **Failed** (or **Delivery
+  uncertain**) marker and the existing **Retry** button. No bounce mail is
+  generated any more, so automations that watched for an `Undeliverable:`
+  message should read the message's `status`/`last_error` instead. See **D173**,
+  which supersedes **D129**.
 - **The send allow list always blocks unlisted recipients.** Legacy
   `recipient_violation: approve` settings and API writes now mean `block`.
   Off-list sends return 403 `recipient_not_allowed` instead of 202
