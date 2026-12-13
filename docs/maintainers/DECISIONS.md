@@ -6986,3 +6986,59 @@ text), not the client itself. Recording it closes the gap without touching
 behaviour.
 
 **Complexity:** Qualitative. Docs and one pinning test; no runtime change.
+
+## D173 — A terminally failed send stays in the outbox with its error marker
+
+**Supersedes:** D129 (delivery-failure notices). D129's notice is removed and
+its trashing of the failed original is reversed.
+
+**Requirement:** D129 made a terminal outbound failure write a locally generated
+`MAILER-DAEMON` bounce into the inbox and trash the failed original so it left
+the outbox queue. In practice the failed message then existed only as a
+soft-deleted row: it could not appear in Sent (`status='sent'` and
+`deleted_at IS NULL` both fail), and it was subject to the retention sweep as
+an ordinary trashed message. An operator reading the bounce for
+`Ark Daily Backup Error` concluded the send was unaccounted for, because the
+bounce named the failed message but the message itself was nowhere they
+expected to look. The outbox is the queue the message was sent from and the
+place a retry belongs; a terminal failure should stay there.
+
+**Decision (2026-12-13, human approved):**
+
+- **A terminal failure stays queued.** `MarkFailed` marks the message `failed`
+  and leaves `deleted_at` NULL. `ListOutbox` already selects
+  `status IN ('pending','failed') AND deleted_at IS NULL`, so the failed
+  message remains in the outbox, where it is visible and retryable.
+- **The error marker is the outbox row itself.** The outbox template already
+  renders `Failed` (or `Delivery uncertain` for an unresolved handoff) from
+  `Status`/`LastError`, and already offers Retry. No new column, flag or UI was
+  needed: the marker was only ever hidden by the trashing.
+- **No bounce is synthesised.** `internal/store/delivery_failure.go` is deleted
+  in full, with its notice writer, body renderer, non-routable fallback sender
+  domain and the quota exception that existed solely so a notice could exceed a
+  full mailbox. No `message.received`/`message.trashed` pair is emitted for a
+  failure; the failure is a state on the outbound row, not new mailbox content.
+- **`RequeueFailed` no longer restores from Trash.** A failed message is never
+  trashed, so the retry path stops clearing `deleted_at`.
+
+**Reason:** This is the email-native and the simpler behaviour: a message that
+failed to send belongs where the user pressed Send, carrying the reason and a
+retry control. It also removes more code than it adds (one file, one call site,
+one quota exception) and eliminates three problems the notice carried: a
+soft-deleted original that could never reach Sent, an original exposed to the
+retention sweep, and a notice whose "retained in Trash" promise depended on a
+Trash folder the writer never ensured existed.
+
+**Accepted consequence:** failed outbox rows have no automatic expiry, so a
+job that fails every run accumulates one row per run until an operator removes
+it. `ListOutbox` is paginated, so this degrades gracefully. Consumers that
+keyed on the `Undeliverable:` bounce email to learn about a failed send no
+longer receive one; they must read the message's `status`/`last_error` instead.
+
+**Out of scope (unchanged):** terminal classification. A permanent-looking 4xx
+or an IP-blocklist `550` is still treated as terminal and stops retrying; that
+classification was D129's separate known limitation and is not changed here.
+
+**Complexity/resource budget:** Net deletion. One file removed, two call sites
+simplified (`MarkFailed`, `RequeueFailed`), no schema change, no migration, no
+new dependency, no client-facing API change.
