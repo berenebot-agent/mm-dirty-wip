@@ -98,6 +98,16 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Fixed
 
+- **The Tusk MX setup wizard no longer waits on a receiver before it saves.**
+  The receivers step used to disable **Next** until a receiver went ready,
+  leaving **Cancel** as the only way out of a dialog whose receiving config had
+  already been saved; and a later attempt to hold back **Finish** produced the
+  same dead end one step further on. No control in the wizard is gated on
+  readiness now: **Next** advances, **Finish** stores the chosen enforcement and
+  closes, and the saved status view reports the receiver's own verdict (`Key
+  unavailable`, `Domain not authorized` with the TXT record to publish). See
+  D174. (`internal/httpapp/assets/app.js`.)
+
 - **Startup configuration fails fast on explicitly invalid values.** Boolean
   and integer environment variables (core, MX edge and the standalone
   receiver) that are set but unparseable now stop startup with an error naming

@@ -7042,3 +7042,42 @@ classification was D129's separate known limitation and is not changed here.
 **Complexity/resource budget:** Net deletion. One file removed, two call sites
 simplified (`MarkFailed`, `RequeueFailed`), no schema change, no migration, no
 new dependency, no client-facing API change.
+
+## D174 — Nothing in the Tusk MX setup wizard waits on a receiver being ready
+
+**Date:** 2026-12-14. **Approved by:** Ben.
+
+**Requirement:** The new-setup wizard's **Tusk receivers** step disabled **Next**
+until at least one receiver showed a live `ready` state. A domain whose receivers
+had not authorized yet — no TXT published, or a receiver still starting its
+outbound connection — left **Next** greyed out with no explanation, so the only
+way out of the dialog was **Cancel**.
+
+**Decision:** **No control in the wizard is gated on readiness at all.**
+`update()` sets `save.disabled = busy` and nothing else, and the submit handler
+has no readiness precondition: the receivers step advances, the contact-email
+save after the DNS step writes, and **Finish** stores the chosen enforcement and
+closes the dialog — each of them whether or not a receiver has authorized.
+
+**Reason:** Two properties make readiness the wrong gate. First, the receiving
+config is already stored on the first step, so by the receivers step there is
+nothing left for a gate to protect: the domain is configured either way. Second,
+readiness resolves on its own — the receiver connects outbound and authorizes
+without any operator action — so gating on it turns a normal transient state into
+an operator error the operator cannot fix from that dialog. A dead **Next** was
+the original trap; a **Finish** that answered "waiting for a Tusk receiver" was
+the same trap one step later, and the operator hit it with the setup already done.
+The status view is the place that reports a receiver's verdict (D107), including
+`Key unavailable` / `Domain not authorized` with the TXT record to publish.
+
+**Accepted consequence:** an operator can finish setup and close the dialog with
+no receiver authorized, leaving the domain configured but not receiving until the
+receiver connects. That state is visible — the saved status view opens on the
+receiver verdict and the dashboard light stays red — and needs no action beyond
+publishing the TXT record the status view prints. Refusing to save the policy did
+not make mail arrive faster; it only stranded the operator in a modal.
+
+**Complexity/resource budget:** Client-side only, and net deletion: the
+`save.disabled` expression loses its readiness clause, the submit handler loses
+its precondition and the pre-save re-read, leaving `app.js` shorter than before.
+No schema, migration, dependency, route or client-facing API change.
