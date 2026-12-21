@@ -529,6 +529,10 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Changed
 
+- **Dependency bumps from upstream Dependabot.** The Go modules move to
+  `go-imap/v2` beta.10, `x/crypto` v0.61.0, `x/net` v0.64.0 and `x/sys`
+  v0.51.0; the OpenClaw plugin's `@types/node` moves to ^26.6.12.
+  `THIRD_PARTY_NOTICES.md` names the new versions.
 - **The outbox's Trash action is labelled and described honestly.** Every
   outbox row now offers **Trash** as a labelled button beside **Retry** instead
   of an unlabelled icon, and its confirmation reads "Move this message to
