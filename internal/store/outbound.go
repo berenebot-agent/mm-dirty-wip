@@ -774,8 +774,8 @@ func (s *Store) RequeuePendingForDomain(ctx context.Context, accountID, domainID
 }
 
 // RequeueFailed resets a failed message to pending for a manual retry, so it
-// rejoins the outbox queue. A failed message is never trashed, so the retry has
-// no mailbox state to restore. See RequeueFailedWithWarning for the
+// rejoins the outbox queue. Clear deleted_at because earlier versions moved
+// terminal failures to Trash. See RequeueFailedWithWarning for the
 // operator-facing form that surfaces the duplicate risk of retrying a message
 // whose send was never resolved.
 func (s *Store) RequeueFailed(ctx context.Context, p model.Principal, id string) error {
@@ -818,7 +818,7 @@ func (s *Store) RequeueFailedConfirmed(ctx context.Context, p model.Principal, i
 	if quarantined && !confirmDuplicateRisk {
 		return "", ErrUncertainDelivery
 	}
-	res, err := s.write.ExecContext(ctx, `UPDATE messages SET status='pending',attempts=0,last_error='',next_attempt_at='',claim_owner='',claim_expires_at='',send_attempt_state=''
+	res, err := s.write.ExecContext(ctx, `UPDATE messages SET status='pending',attempts=0,last_error='',next_attempt_at='',claim_owner='',claim_expires_at='',send_attempt_state='',deleted_at=NULL
 		WHERE id=? AND account_id=? AND direction='outbound' AND status='failed' AND last_error=? AND send_attempt_state=?`, id, p.AccountID, m.LastError, marker)
 	if err != nil {
 		return "", err
