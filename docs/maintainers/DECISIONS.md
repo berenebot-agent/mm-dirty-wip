@@ -7081,3 +7081,25 @@ not make mail arrive faster; it only stranded the operator in a modal.
 `save.disabled` expression loses its readiness clause, the submit handler loses
 its precondition and the pre-save re-read, leaving `app.js` shorter than before.
 No schema, migration, dependency, route or client-facing API change.
+
+## D175 — Bind a draft-send idempotency key to the draft it consumes
+
+**Date:** 2026-12-28. Amends D155.
+
+**Requirement:** D155 promises that a retried draft send or approval returns the
+original message. It rebuilt the request fingerprint from the sent message, but
+the reply source, an untrimmed or derived subject and the send-request id exist
+only on the consumed rows. Those retries answered 404, which D155 itself notes
+can lead a client to re-create the draft and send a duplicate.
+
+**Decision:** The fingerprint of a draft send is the draft id plus any forward
+source. A draft row is consumed in the transaction that enqueues its message, so
+one draft can produce only one message and its id identifies the request. A key
+used for another draft or action still returns 409. As under D155, a retry of the
+same consumed draft that changes other fields replays the original message.
+
+**Accepted consequence:** draft-send and approval keys completed before this
+change carry the old fingerprint and return 409, never a second send.
+
+**Complexity/resource budget:** Net deletion of the fingerprint rebuild and one
+store lookup. No schema change, migration, dependency or new route.

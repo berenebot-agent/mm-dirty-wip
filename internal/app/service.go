@@ -336,7 +336,7 @@ func (s *Service) IngestInbound(ctx context.Context, provider string, r *http.Re
 // sender-allow-list and quota rules; a delivery to one inbox never suppresses
 // or duplicates another.
 func (s *Service) ingestStaged(ctx context.Context, provider string, msg transport.InboundMessage, binding transport.InboundBinding) (model.Message, bool, error) {
-	parsed, err := mailparse.ParseFile(msg.RawPath, s.mimeLimits())
+	parsed, err := mailparse.ParseInbound(msg.RawPath, s.mimeLimits())
 	if err != nil {
 		return model.Message{}, false, fmt.Errorf("parse MIME: %w", err)
 	}
@@ -1872,7 +1872,14 @@ func (s *Service) send(ctx context.Context, accountID string, in SendInput, idem
 // idemRequestHash binds an idempotency key to the send inputs. Server-derived
 // fields (the send key's grant and the client identity) are excluded: they
 // follow from the principal, so a replay need not reproduce them.
+//
+// A draft send is identified by the draft it consumes. Only one message can ever
+// come from a draft, and its row is gone when a retry arrives, so the key cannot
+// bind fields (reply target, derived subject, sender name) only that row held.
 func idemRequestHash(in SendInput) string {
+	if in.DraftID != "" {
+		in = SendInput{DraftID: in.DraftID, ForwardOfMessageID: in.ForwardOfMessageID}
+	}
 	in.SenderKeyID, in.ClientLabel, in.ClientID = "", "", ""
 	hash := sha256.New()
 	// Hashing cannot fail for these field types; a failure would leave the key
@@ -1899,17 +1906,12 @@ func (s *Service) sendWithLimit(ctx context.Context, accountID string, in SendIn
 	if err != nil {
 		return SendResult{}, err
 	}
-	// A direct send fingerprints the caller's own (cleaned) request, so an
-	// identical retry replays even if the inbox default changed in between. A
-	// draft send fingerprints the effective list instead: the draft is consumed,
-	// so its replay (replayDraftSend) can only rebuild it from the stored MIME.
+	// The fingerprint binds the caller's own (cleaned) request, so an identical
+	// retry replays even if the inbox default changed in between.
 	hashIn := in
 	hashIn.ReplyTo = replyTo
 	if len(replyTo) == 0 && !in.ReplyToFrozen {
 		replyTo = append([]string(nil), inbox.ReplyTo...)
-	}
-	if in.DraftID != "" {
-		hashIn.ReplyTo = replyTo
 	}
 	in.ReplyTo = replyTo
 	if idem != "" {
@@ -2226,75 +2228,23 @@ func (s *Service) SendDraft(ctx context.Context, p model.Principal, draftID stri
 }
 
 // replayDraftSend returns the message an identical earlier draft-send request
-// enqueued, or nil when the key is unknown, pending, or unused by this draft.
-// It runs only when the draft lookup failed, so the retry is matched against
-// the stored request fingerprint rebuilt from what that send bound: the caller's
-// fields plus the sent message's own MIME attachments. Ownership is enforced on
-// the replayed message's inbox — the key proves the request repeats, not who
-// may read the result.
+// enqueued, or nil when the key is unknown or still pending. It runs without the
+// draft row, which that send consumed. A key used for anything else, including
+// the same draft with a different forward source, is a conflict. Ownership is
+// enforced on the replayed message's inbox: the key proves the request repeats,
+// not who may read the result.
+//
+// shortcut: a retry that changes any other field still replays the original
+// message with 200 instead of 409; upgrade by hashing the caller's fields too,
+// but that makes a mismatched retry fail visibly and needs the decision first.
 func (s *Service) replayDraftSend(ctx context.Context, p model.Principal, draftID string, in SendInput, idem string) (*SendResult, error) {
-	if idem == "" {
-		return nil, nil
-	}
-	// The key finds the message; the fingerprint check below proves the retry is
-	// the same request. Anything unreadable or mismatched answers "not found",
-	// as a consumed draft did before replay existed.
-	mid, ok, err := s.Store.IdempotentMessage(ctx, p.AccountID, idem)
+	in.DraftID = draftID
+	m, ok, err := s.Store.IdempotentReplay(ctx, p.AccountID, idem, idemRequestHash(in))
 	if err != nil || !ok {
-		return nil, nil
-	}
-	m, err := s.Store.GetMessageByID(ctx, p.AccountID, mid)
-	if err != nil {
 		return nil, err
 	}
 	if !p.CanOwn(m.InboxID) {
 		return nil, store.ErrForbidden
-	}
-	// The fingerprint below is built from the message that was sent, so it proves
-	// the key belongs to this draft but not that the retry repeats the request.
-	// The sent message carries no forward source, so a retry that names one is a
-	// different request: replaying would silently mark a new draft sent.
-	//
-	// shortcut: every other changed field still replays the original message with
-	// 200 instead of 409; upgrade by hashing the caller's in as well, but that
-	// makes a mismatched retry fail visibly and needs the decision first.
-	if in.ForwardOfMessageID != "" {
-		return nil, store.ErrConflict
-	}
-	in.DraftID = draftID
-	replayIn := in
-	replayIn.InboxID = m.InboxID
-	replayIn.FromAddress = m.From.Address
-	replayIn.FromName = m.From.Name
-	replayIn.To = m.To
-	replayIn.CC = m.CC
-	replayIn.BCC = m.BCC
-	replayIn.Subject = m.Subject
-	replayIn.Text = m.Text
-	replayIn.HTML = m.HTML
-	replayIn.ReplyToMessageID = m.InReplyTo
-	// The fingerprint bound the effective Reply-To (an inherited default
-	// included), which is exactly the stored MIME's header.
-	rawPath, perr := s.dataPath(m.RawPath)
-	if perr != nil {
-		return nil, nil
-	}
-	replyTo, rerr := storedReplyTo(rawPath)
-	if rerr != nil {
-		return nil, nil
-	}
-	replayIn.ReplyTo = replyTo
-	atts, aerr := s.deliveryAttachments(m)
-	if aerr != nil {
-		return nil, nil
-	}
-	replayIn.Attachments = nil
-	for _, a := range atts {
-		replayIn.Attachments = append(replayIn.Attachments, SendAttachment{Filename: a.Filename, ContentType: a.ContentType, Content: a.Content})
-	}
-	bound, ok, err := s.Store.IdempotentReplay(ctx, p.AccountID, idem, idemRequestHash(replayIn))
-	if err != nil || !ok || bound.ID != m.ID {
-		return nil, nil
 	}
 	return &SendResult{Message: m, ProviderMessageID: m.ProviderMessageID}, nil
 }

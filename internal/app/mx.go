@@ -241,7 +241,7 @@ func (s *Service) ingestMX(ctx context.Context, routingProvider string, in MXIng
 
 	// Parse the MIME once; a malformed message is a permanent per-recipient
 	// invalid outcome, not a retryable one.
-	parsed, perr := mailparse.ParseFile(in.RawPath, s.mimeLimits())
+	parsed, perr := mailparse.ParseInbound(in.RawPath, s.mimeLimits())
 	if perr != nil {
 		for _, r := range ordered {
 			out.PerRecipient = append(out.PerRecipient, mxwire.RecipientIngestResult{Recipient: r, MachineCode: mxwire.CodeInvalid})

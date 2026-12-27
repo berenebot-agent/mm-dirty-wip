@@ -51,6 +51,9 @@ type Limits struct {
 	// which the standard library reads in full before any MIME bound applies.
 	MaxHeaderLines int
 	MaxHeaderBytes int
+	// damaged keeps what is readable when a part's encoding or the closing
+	// boundary is broken, instead of refusing the message. See ParseInbound.
+	damaged bool
 }
 
 func (l Limits) headerLines() int {
@@ -168,6 +171,24 @@ func ParseFile(path string, limits ...Limits) (Parsed, error) {
 	return parseMessage(msg, lim)
 }
 
+// ParseInbound parses newly received mail. Real senders produce broken part
+// encodings and missing closing boundaries; refusing those
+// is permanent for the sending side and would lose the message, so the readable
+// content is kept and the raw MIME stays the complete record. Size, depth, part
+// and header limits still refuse. Callers that rebuild a message from the parsed
+// result must use ParseFile, which reports the damage.
+func ParseInbound(path string, limits Limits) (Parsed, error) {
+	limits.damaged = true
+	return ParseFile(path, limits)
+}
+
+// tolerable reports whether a read error comes from the message content rather
+// than from the disk underneath it.
+func tolerable(err error) bool {
+	var disk *os.PathError
+	return !errors.As(err, &disk)
+}
+
 // ParseBytes parses an in-memory RFC5322 message. It is the byte-slice analogue of
 // ParseFile, used by paths that hold a bounded transient body in memory (for
 // example classifying one remote arrival that was fetched to a bounded buffer)
@@ -200,7 +221,7 @@ func parseMessage(msg *mail.Message, limits Limits) (Parsed, error) {
 	} else {
 		p.Date = time.Now().UTC()
 	}
-	state := parseState{}
+	state := parseState{damaged: limits.damaged}
 	if err := walkMIME(textproto.MIMEHeader(msg.Header), msg.Body, state.collect, limits); err != nil {
 		return Parsed{}, err
 	}
@@ -284,6 +305,7 @@ type walker struct {
 	maxDepth   int
 	maxParts   int
 	submission bool
+	damaged    bool
 	path       []int
 }
 
@@ -292,7 +314,7 @@ type walker struct {
 // the undecoded content. Parsing and extraction share this so their attachment
 // ordering and classification can never diverge.
 func walkMIME(h textproto.MIMEHeader, r io.Reader, fn func(partInfo, io.Reader) error, limits Limits) error {
-	w := &walker{fn: fn, maxDepth: limits.depth(), maxParts: limits.parts()}
+	w := &walker{fn: fn, maxDepth: limits.depth(), maxParts: limits.parts(), damaged: limits.damaged}
 	return w.walk(h, r)
 }
 
@@ -340,7 +362,7 @@ func (w *walker) walk(h textproto.MIMEHeader, r io.Reader) error {
 				next = mr.NextRawPart
 			}
 			part, err := next()
-			if err == io.EOF {
+			if err == io.EOF || (err != nil && w.damaged && tolerable(err)) {
 				break
 			}
 			if err != nil {
@@ -388,6 +410,7 @@ type parseState struct {
 	text, html     []string
 	attachments    []Attachment
 	nextAttachment int
+	damaged        bool
 }
 
 func (s *parseState) collect(info partInfo, r io.Reader) error {
@@ -395,14 +418,14 @@ func (s *parseState) collect(info partInfo, r io.Reader) error {
 	if info.IsAttachment {
 		s.nextAttachment++
 		n, err := io.Copy(io.Discard, r)
-		if err != nil {
+		if err != nil && !(s.damaged && tolerable(err)) {
 			return err
 		}
 		s.attachments = append(s.attachments, Attachment{Filename: safeFilename(info.Filename, s.nextAttachment, info.Media), ContentType: info.Media, ContentID: info.ContentID, Size: n, PartIndex: s.nextAttachment, PartPath: partPathString(info.PartPath)})
 		return nil
 	}
 	body, err := io.ReadAll(io.LimitReader(r, 10<<20))
-	if err != nil {
+	if err != nil && !(s.damaged && tolerable(err)) {
 		return err
 	}
 	body = convertCharset(body, info.Params["charset"])

@@ -98,6 +98,22 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Fixed
 
+- **Retrying a draft send with the same `Idempotency-Key` works for every
+  draft.** Reply drafts, drafts whose subject was derived or trimmed, and
+  pending drafts sent directly answered `404` on retry although the message had
+  been sent, inviting a duplicate. The key is now bound to the consumed draft.
+  Draft-send and approval keys created before this version answer `409`. See
+  D175.
+- **Incoming mail with damaged MIME is kept.** Broken base64 or a missing closing
+  boundary made webhook and MX delivery refuse the message permanently. The
+  readable content is now stored with the complete raw message; size, nesting,
+  part and header limits still refuse.
+- **Relay connectors follow the webhook and reply rules.** Hermes and OpenClaw no
+  longer receive trashed mail as new. An Assistant connector's reply to a sent
+  message is addressed to its recipients instead of the inbox itself, and an
+  Owner connector can reply to connected-mailbox mail filed outside Inbox.
+- **`GET /v1/admin/clients` no longer returns relay secrets in encrypted form.**
+
 - **The Tusk MX setup wizard no longer waits on a receiver before it saves.**
   The receivers step used to disable **Next** until a receiver went ready,
   leaving **Cancel** as the only way out of a dialog whose receiving config had

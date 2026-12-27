@@ -192,6 +192,7 @@ func TestRelayHermesStyleRemoteReply(t *testing.T) {
 	}
 	if _, err := st.ReconcileRemoteFolders(ctx, u.AccountID, inbox.ID, []store.RemoteFolderSync{
 		{Path: "INBOX", Name: "INBOX", Role: model.FolderRoleInbox, Selectable: true, UIDValidity: 1},
+		{Path: "Clients", Name: "Clients", Role: model.FolderRoleFolder, Selectable: true, UIDValidity: 1},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -204,6 +205,11 @@ func TestRelayHermesStyleRemoteReply(t *testing.T) {
 	}
 	if _, err := st.ReconcileRemoteFolderMessages(ctx, u.AccountID, inbox.ID, "INBOX", 1, []store.RemoteMessageInput{
 		{UID: 20, RFCMessageID: "<hermes-one@test>", FromName: "Alice", FromAddress: "alice@outside.test", Subject: "Hermes remote"},
+	}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ReconcileRemoteFolderMessages(ctx, u.AccountID, inbox.ID, "Clients", 1, []store.RemoteMessageInput{
+		{UID: 5, RFCMessageID: "<hermes-filed@test>", FromName: "Carol", FromAddress: "carol@outside.test", Subject: "Filed"},
 	}, false); err != nil {
 		t.Fatal(err)
 	}
@@ -266,6 +272,32 @@ func TestRelayHermesStyleRemoteReply(t *testing.T) {
 	}
 	if sent.InReplyTo != "<hermes-one@test>" {
 		t.Fatalf("in_reply_to = %q, want the trigger's RFC Message-ID", sent.InReplyTo)
+	}
+
+	// Mail filed outside Inbox and Sent has no known direction. The relay treats
+	// it as incoming, and that choice must survive the send layer's own lookup.
+	if err = client.writeJSON(map[string]any{
+		"type":      "outbound",
+		"requestId": "hermes-reply-filed",
+		"action": map[string]any{
+			"op":      "send",
+			"chat_id": "<hermes-filed@test>",
+			"content": "reply to filed mail",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	result = nil
+	if err = client.readJSON(&result); err != nil {
+		t.Fatal(err)
+	}
+	res, _ = result["result"].(map[string]any)
+	if res == nil || res["success"] != true {
+		t.Fatalf("reply to filed mail failed: %#v", result)
+	}
+	msgID, _ = res["message_id"].(string)
+	if sent, err = st.GetMessageByID(ctx, u.AccountID, msgID); err != nil || len(sent.To) != 1 || sent.To[0] != "carol@outside.test" {
+		t.Fatalf("filed reply recipients = %v, %v; want its sender", sent.To, err)
 	}
 
 	// An unresolvable id (a notification for mail not yet indexed) must fail

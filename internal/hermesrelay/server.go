@@ -516,9 +516,10 @@ func (s *Server) runLoop(ctx context.Context, c *ws.Conn, h store.HermesConnecti
 			// A message that is currently Spam is not delivered as an actionable
 			// inbound event: the durable received event is flagged, but Relay
 			// revalidates current state so a replayed or stale event cannot push
-			// quarantine as fresh mail. Advance the cursor so a skipped Spam
+			// quarantine as fresh mail. Trashed and internal workflow mail are
+			// skipped too, as webhooks do. Advance the cursor so a skipped
 			// message never stalls the relay.
-			if m.Spam {
+			if m.Spam || m.Internal || m.DeletedAt != nil {
 				_ = s.Store.AckHermesEvent(ctx, h.ID, ev.ID)
 				after = ev.ID
 				continue
@@ -811,7 +812,8 @@ func (s *Server) handleOutbound(ctx context.Context, wr *socketWriter, h store.H
 		if inbox.Kind == model.InboxKindStandalone {
 			thread = target.ID
 		}
-		if len(model.DefaultReplyRecipients(target)) == 0 {
+		to := model.DefaultReplyRecipients(target)
+		if len(to) == 0 {
 			// The local path leaves an unclassifiable target to the send layer. A
 			// relay reply has no local thread to consult, so treat an unclassified
 			// remote message as incoming and answer its sender; an outbound (Sent)
@@ -819,8 +821,9 @@ func (s *Server) handleOutbound(ctx context.Context, wr *socketWriter, h store.H
 			// explicit choice, which the relay has no surface for.
 			if target.Direction == model.DirectionUnknown && strings.TrimSpace(target.From.Address) != "" {
 				target.Direction = model.DirectionInbound
+				to = model.DefaultReplyRecipients(target)
 			}
-			if len(model.DefaultReplyRecipients(target)) == 0 {
+			if len(to) == 0 {
 				_ = wr.JSON(outboundResult(requestID, false, "email thread not found", ""))
 				return
 			}
@@ -831,7 +834,7 @@ func (s *Server) handleOutbound(ctx context.Context, wr *socketWriter, h store.H
 		// API key. Existing connections default to owner.
 		if strings.EqualFold(h.OutboundRole, "assistant") {
 			p := model.Principal{AccountID: h.AccountID, MailboxRoles: map[string]string{h.InboxID: "assistant"}}
-			draft, derr := s.Store.CreateDraft(ctx, p, model.Draft{InboxID: h.InboxID, FromAddress: inbox.DefaultSender, ReplyToMessageID: target.ID, To: []string{target.From.Address}, Subject: app.ReplySubject(target.Subject), Text: content})
+			draft, derr := s.Store.CreateDraft(ctx, p, model.Draft{InboxID: h.InboxID, FromAddress: inbox.DefaultSender, ReplyToMessageID: target.ID, To: to, Subject: app.ReplySubject(target.Subject), Text: content})
 			if derr != nil {
 				_ = wr.JSON(outboundResult(requestID, false, derr.Error(), ""))
 				return
@@ -846,7 +849,7 @@ func (s *Server) handleOutbound(ctx context.Context, wr *socketWriter, h store.H
 			return
 		}
 		p := model.Principal{AccountID: h.AccountID, MailboxRoles: map[string]string{h.InboxID: "owner"}}
-		res, err := s.Service.Send(ctx, p, app.SendInput{InboxID: h.InboxID, FromAddress: inbox.DefaultSender, ReplyToMessageID: target.ID, Text: content}, requestID)
+		res, err := s.Service.Send(ctx, p, app.SendInput{InboxID: h.InboxID, FromAddress: inbox.DefaultSender, ReplyToMessageID: target.ID, To: to, Text: content}, requestID)
 		if err != nil {
 			s.Log.Warn("relay outbound failed", "gateway_id", h.GatewayID, "request_id", requestID, "error", err)
 			_ = wr.JSON(outboundResult(requestID, false, err.Error(), ""))

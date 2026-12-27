@@ -11,7 +11,8 @@ import (
 )
 
 type HermesConnection struct {
-	ID, AccountID, InboxID, Name, GatewayID, SecretEncrypted, DeliveryKeyEncrypted string
+	ID, AccountID, InboxID, Name, GatewayID string
+	SecretEncrypted, DeliveryKeyEncrypted   string `json:"-"`
 	// Kind discriminates the product connector: "hermes" or "openclaw". Both
 	// share the same relay transport and persistence.
 	Kind string

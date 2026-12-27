@@ -1324,10 +1324,11 @@ Use a fresh key for each distinct operation and retain it only for retries.
 
 Each key is bound to the parsed send inputs before send-time defaults are
 applied: inbox, reply/forward source (which also identifies the action), sender,
-recipients, subject, text, HTML and attachment names, types and bytes. Draft and
-approval identifiers are included when present. JSON formatting and recipient
-string-versus-array syntax do not affect the binding, but changed input values
-(including an omitted sender versus an explicit sender) do.
+recipients, subject, text, HTML and attachment names, types and bytes. JSON
+formatting and recipient string-versus-array syntax do not affect the binding,
+but changed input values (including an omitted sender versus an explicit sender)
+do. A draft send or approval is bound to the draft it consumes instead: a draft
+can only be sent once, so a retry of that draft returns the same message.
 
 - An identical retry after enqueue returns the original message with `200`,
   without sending again, even while that message is awaiting delivery, and
@@ -1347,7 +1348,8 @@ checked.
 **Upgrade compatibility (D154):** Existing keys created before request binding
 was introduced have no fingerprint and return `409`, even for identical retries.
 Their messages are not sent again. Reconcile the original message's status
-before using a fresh key; blindly changing the key can send a duplicate.
+before using a fresh key; blindly changing the key can send a duplicate. The same
+applies to draft-send and approval keys created before D175.
 
 ```http
 POST /v1/send
