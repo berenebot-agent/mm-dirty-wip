@@ -68,17 +68,17 @@ jobs:
         id: release
         shell: bash
         run: |
-          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+$ ]]; then
-            echo "Refusing non-alpha/beta/rc or malformed release tag: $GITHUB_REF_NAME" >&2
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]]; then
+            echo "Malformed release tag: $GITHUB_REF_NAME" >&2
             exit 1
           fi
-          version="${GITHUB_REF_NAME#v}"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_REF_NAME" =~ -alpha\. ]]; then
-            echo "channel=alpha" >> "$GITHUB_OUTPUT"
-          else
-            echo "channel=beta" >> "$GITHUB_OUTPUT"
+          channel="${BASH_REMATCH[2]:-stable}"
+          # Release candidates continue to track the beta channel.
+          if [[ "$channel" == rc ]]; then
+            channel=beta
           fi
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
@@ -95,12 +95,13 @@ jobs:
         id: core_meta
         uses: docker/metadata-action@v6
         with:
+          flavor: latest=false
           images: ${{ env.IMAGE_NAME }}
           tags: |
             type=raw,value=${{ github.ref_name }}
             type=raw,value=${{ steps.release.outputs.version }}
             type=raw,value=${{ steps.release.outputs.channel }}
-            type=raw,value=latest
+            type=raw,value=latest,enable=${{ steps.release.outputs.channel == 'stable' }}
 
       - name: Build and push core image
         uses: docker/build-push-action@v7
@@ -117,12 +118,13 @@ jobs:
         id: mx_meta
         uses: docker/metadata-action@v6
         with:
+          flavor: latest=false
           images: ${{ env.IMAGE_NAME }}-remote-mx
           tags: |
             type=raw,value=${{ github.ref_name }}
             type=raw,value=${{ steps.release.outputs.version }}
             type=raw,value=${{ steps.release.outputs.channel }}
-            type=raw,value=latest
+            type=raw,value=latest,enable=${{ steps.release.outputs.channel == 'stable' }}
 
       - name: Build and push MX image
         uses: docker/build-push-action@v7
@@ -138,13 +140,18 @@ jobs:
       # A genuine release-creation failure must fail the workflow.
       - name: Create GitHub release if needed
         env:
+          CHANNEL: ${{ steps.release.outputs.channel }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          flags=()
+          if [[ "$CHANNEL" != stable ]]; then
+            flags+=(--prerelease)
+          fi
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "GitHub Release already exists; skipping."
           else
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
               --title "Mammoth Mail $GITHUB_REF_NAME" \
               --generate-notes \
-              --prerelease
+              "${flags[@]}"
           fi
