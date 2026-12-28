@@ -35,12 +35,14 @@ type PendingWebhookDelivery struct {
 
 func (s *Store) CreateWebhookClient(ctx context.Context, accountID, inboxID, name, targetURL, mode, authMode, encrypted string) (WebhookClient, error) {
 	id := idgen.New("whk")
-	now := nowText()
 	tx, err := s.write.BeginTx(ctx, nil)
 	if err != nil {
 		return WebhookClient{}, err
 	}
 	defer tx.Rollback()
+	// Taken inside the write transaction so the start time and the start
+	// position describe the same moment.
+	now := nowText()
 	var n int
 	if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM inboxes WHERE id=? AND account_id=?`, inboxID, accountID).Scan(&n); err != nil || n != 1 {
 		return WebhookClient{}, ErrForbidden
@@ -48,13 +50,14 @@ func (s *Store) CreateWebhookClient(ctx context.Context, accountID, inboxID, nam
 	if _, err = tx.ExecContext(ctx, `INSERT INTO clients(id,account_id,type,name,created_at) VALUES(?,?,'webhook',?,?)`, id, accountID, name, now); err != nil {
 		return WebhookClient{}, err
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO client_push(client_id,inbox_id,url,payload_mode,auth_mode,signing_secret_encrypted) VALUES(?,?,?,?,?,?)`, id, inboxID, targetURL, mode, authMode, encrypted); err != nil {
+	var start int64
+	if err = tx.QueryRowContext(ctx, `INSERT INTO client_push(client_id,inbox_id,url,payload_mode,auth_mode,signing_secret_encrypted,last_ack_event_id) VALUES(?,?,?,?,?,?,`+liveEventPositionSQL+`) RETURNING last_ack_event_id`, id, inboxID, targetURL, mode, authMode, encrypted).Scan(&start); err != nil {
 		return WebhookClient{}, err
 	}
 	if err = tx.Commit(); err != nil {
 		return WebhookClient{}, err
 	}
-	return WebhookClient{ID: id, AccountID: accountID, InboxID: inboxID, Name: name, URL: targetURL, Mode: mode, AuthMode: authMode, SecretEncrypted: encrypted, Enabled: true, CreatedAt: parseTime(now)}, nil
+	return WebhookClient{ID: id, AccountID: accountID, InboxID: inboxID, Name: name, URL: targetURL, Mode: mode, AuthMode: authMode, SecretEncrypted: encrypted, Enabled: true, LastAckEventID: start, CreatedAt: parseTime(now)}, nil
 }
 
 func scanWebhook(row interface{ Scan(...any) error }) (WebhookClient, error) {

@@ -98,6 +98,45 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Fixed
 
+- **Retrying a draft send with the same `Idempotency-Key` works for every
+  draft.** Reply drafts, drafts whose subject was derived or trimmed, and
+  pending drafts sent directly answered `404` on retry although the message had
+  been sent, inviting a duplicate. The key is now bound to the consumed draft.
+  Draft-send and approval keys created before this version answer `409`. See
+  D175.
+- **Incoming mail with damaged MIME is kept.** Broken base64 or a missing closing
+  boundary made webhook and MX delivery refuse the message permanently. The
+  readable content is now stored with the complete raw message; size, nesting,
+  part and header limits still refuse. Downloading an attachment whose part
+  encoding is broken is refused (`404`) instead of serving the truncated prefix
+  as the whole file; that includes a base64 part cut short at a quantum boundary
+  or missing its padding, whose framing error looked like a missing closing
+  boundary (D178). A part with complete data and no closing boundary still
+  downloads in full. The approval-token scan now withholds a message whose part
+  exceeded the scan bound, failed to decode, or sat after a malformed part header
+  (a traversal error tolerant storage skips) instead of reporting it clean.
+- **Relay connectors follow the webhook and reply rules.** Hermes and OpenClaw no
+  longer receive trashed mail as new. An Assistant connector's reply to a sent
+  message is addressed to its recipients instead of the inbox itself, and an
+  Owner connector can reply to connected-mailbox mail filed outside Inbox.
+- **Connected-mailbox mail trashed before delivery is no longer sent as new.** A
+  paused webhook or offline Hermes relay checks where the message is before
+  delivering it: Trash, Spam and deleted messages are skipped, and other moves
+  still deliver. While the mail server cannot be reached, the event waits.
+- **`GET /v1/admin/clients` no longer returns relay secrets in encrypted form.**
+- **New connectors start with new mail.** A new Hermes, OpenClaw or webhook
+  connector was first sent every stored event of its inbox, oldest first. It now
+  starts at the current event. Existing connectors keep their position, and
+  re-enrolling a gateway on the same inbox no longer resets it. See D176.
+- **An inbox no longer shows the approval token for its own requests.** Gmail,
+  Outlook and some IMAP servers keep the approval email in Sent, where an
+  Assistant key could read the token that authorizes its own send. Mammoth Mail
+  now refuses to open approval mail from the requesting inbox, for every role
+  (`403`), and hides the token in subjects and previews, including a
+  percent-encoded marker a quoted mailto link carries. A message too complex to
+  scan within the MIME limits is withheld rather than served unscanned. See
+  D177.
+
 - **The Tusk MX setup wizard no longer waits on a receiver before it saves.**
   The receivers step used to disable **Next** until a receiver went ready,
   leaving **Cancel** as the only way out of a dialog whose receiving config had
@@ -533,6 +572,10 @@ All notable changes to Mammoth Mail are documented here. This project follows
   `go-imap/v2` beta.10, `x/crypto` v0.61.0, `x/net` v0.64.0 and `x/sys`
   v0.51.0; the OpenClaw plugin's `@types/node` moves to ^26.6.12.
   `THIRD_PARTY_NOTICES.md` names the new versions.
+- **Go `x` modules and the plugin's TypeScript compiler bumped.** `x/crypto`
+  moves to v0.62.0 and `x/net` to v0.65.0, and the OpenClaw plugin's
+  `typescript` moves to ^7.1.2; `THIRD_PARTY_NOTICES.md` names the new Go
+  versions, which the upstream Dependabot PR could not edit itself.
 - **The outbox's Trash action is labelled and described honestly.** Every
   outbox row now offers **Trash** as a labelled button beside **Retry** instead
   of an unlabelled icon, and its confirmation reads "Move this message to

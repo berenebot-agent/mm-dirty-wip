@@ -44,6 +44,9 @@ type Server struct {
 	// a slow handler can hold an event for at most that long.
 	ackTimeout      time.Duration
 	processingLease time.Duration
+	// remoteRetry is the pause before re-checking a remote event that could not
+	// be verified against its mail server.
+	remoteRetry time.Duration
 	// bodyFor fetches a short preview of a remote message the first time it is
 	// relayed. It is installed by cmd/server over the remote mailbox service; nil
 	// means remote events carry only their metadata summary.
@@ -86,6 +89,7 @@ func New(svc *app.Service) *Server {
 		upgrader:        ws.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }},
 		ackTimeout:      defaultRelayAckTimeout,
 		processingLease: defaultProcessingLease,
+		remoteRetry:     30 * time.Second,
 	}
 }
 
@@ -100,6 +104,10 @@ func (s *Server) SetAckTimeoutsForTest(ackTimeout, processingLease time.Duration
 		s.processingLease = processingLease
 	}
 }
+
+// SetRemoteRetryForTest shortens the pause before an unverifiable remote event
+// is checked again.
+func (s *Server) SetRemoteRetryForTest(d time.Duration) { s.remoteRetry = d }
 
 // SetRemoteBody installs the source of a short preview body for relayed remote
 // arrivals. It is set once at startup.
@@ -508,6 +516,31 @@ func (s *Server) runLoop(ctx context.Context, c *ws.Conn, h store.HermesConnecti
 					after = ev.ID
 					continue
 				}
+				if s.Service.RemoteArrivals != nil {
+					current, discarded, cerr := s.Service.RemoteArrivals.CurrentArrival(ctx, arrival)
+					if cerr != nil {
+						// Hold the event, keeping the socket: the mail server
+						// being unreachable is not the gateway's fault.
+						s.Log.Warn("relay remote check failed, holding event", "gateway_id", h.GatewayID, "cursor", ev.Cursor, "error", cerr)
+						select {
+						case err := <-errCh:
+							return err
+						case <-ctx.Done():
+							return ctx.Err()
+						case <-time.After(s.remoteRetry):
+						}
+						if err := wr.JSON(map[string]any{"type": "ping"}); err != nil {
+							return err
+						}
+						continue
+					}
+					if discarded {
+						_ = s.Store.AckHermesEvent(ctx, h.ID, ev.ID)
+						after = ev.ID
+						continue
+					}
+					arrival = current
+				}
 				if derr := s.deliverRemote(ctx, h, wr, ev, arrival, &after, ackCh, beatCh, errCh); derr != nil {
 					return derr
 				}
@@ -516,9 +549,10 @@ func (s *Server) runLoop(ctx context.Context, c *ws.Conn, h store.HermesConnecti
 			// A message that is currently Spam is not delivered as an actionable
 			// inbound event: the durable received event is flagged, but Relay
 			// revalidates current state so a replayed or stale event cannot push
-			// quarantine as fresh mail. Advance the cursor so a skipped Spam
+			// quarantine as fresh mail. Trashed and internal workflow mail are
+			// skipped too, as webhooks do. Advance the cursor so a skipped
 			// message never stalls the relay.
-			if m.Spam {
+			if m.Spam || m.Internal || m.DeletedAt != nil {
 				_ = s.Store.AckHermesEvent(ctx, h.ID, ev.ID)
 				after = ev.ID
 				continue
@@ -811,7 +845,8 @@ func (s *Server) handleOutbound(ctx context.Context, wr *socketWriter, h store.H
 		if inbox.Kind == model.InboxKindStandalone {
 			thread = target.ID
 		}
-		if len(model.DefaultReplyRecipients(target)) == 0 {
+		to := model.DefaultReplyRecipients(target)
+		if len(to) == 0 {
 			// The local path leaves an unclassifiable target to the send layer. A
 			// relay reply has no local thread to consult, so treat an unclassified
 			// remote message as incoming and answer its sender; an outbound (Sent)
@@ -819,8 +854,9 @@ func (s *Server) handleOutbound(ctx context.Context, wr *socketWriter, h store.H
 			// explicit choice, which the relay has no surface for.
 			if target.Direction == model.DirectionUnknown && strings.TrimSpace(target.From.Address) != "" {
 				target.Direction = model.DirectionInbound
+				to = model.DefaultReplyRecipients(target)
 			}
-			if len(model.DefaultReplyRecipients(target)) == 0 {
+			if len(to) == 0 {
 				_ = wr.JSON(outboundResult(requestID, false, "email thread not found", ""))
 				return
 			}
@@ -831,7 +867,7 @@ func (s *Server) handleOutbound(ctx context.Context, wr *socketWriter, h store.H
 		// API key. Existing connections default to owner.
 		if strings.EqualFold(h.OutboundRole, "assistant") {
 			p := model.Principal{AccountID: h.AccountID, MailboxRoles: map[string]string{h.InboxID: "assistant"}}
-			draft, derr := s.Store.CreateDraft(ctx, p, model.Draft{InboxID: h.InboxID, FromAddress: inbox.DefaultSender, ReplyToMessageID: target.ID, To: []string{target.From.Address}, Subject: app.ReplySubject(target.Subject), Text: content})
+			draft, derr := s.Store.CreateDraft(ctx, p, model.Draft{InboxID: h.InboxID, FromAddress: inbox.DefaultSender, ReplyToMessageID: target.ID, To: to, Subject: app.ReplySubject(target.Subject), Text: content})
 			if derr != nil {
 				_ = wr.JSON(outboundResult(requestID, false, derr.Error(), ""))
 				return
@@ -846,7 +882,7 @@ func (s *Server) handleOutbound(ctx context.Context, wr *socketWriter, h store.H
 			return
 		}
 		p := model.Principal{AccountID: h.AccountID, MailboxRoles: map[string]string{h.InboxID: "owner"}}
-		res, err := s.Service.Send(ctx, p, app.SendInput{InboxID: h.InboxID, FromAddress: inbox.DefaultSender, ReplyToMessageID: target.ID, Text: content}, requestID)
+		res, err := s.Service.Send(ctx, p, app.SendInput{InboxID: h.InboxID, FromAddress: inbox.DefaultSender, ReplyToMessageID: target.ID, To: to, Text: content}, requestID)
 		if err != nil {
 			s.Log.Warn("relay outbound failed", "gateway_id", h.GatewayID, "request_id", requestID, "error", err)
 			_ = wr.JSON(outboundResult(requestID, false, err.Error(), ""))

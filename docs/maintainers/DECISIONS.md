@@ -7081,3 +7081,106 @@ not make mail arrive faster; it only stranded the operator in a modal.
 `save.disabled` expression loses its readiness clause, the submit handler loses
 its precondition and the pre-save re-read, leaving `app.js` shorter than before.
 No schema, migration, dependency, route or client-facing API change.
+
+## D175 — Bind a draft-send idempotency key to the draft it consumes
+
+**Date:** 2026-12-28. Amends D155.
+
+**Requirement:** D155 promises that a retried draft send or approval returns the
+original message. It rebuilt the request fingerprint from the sent message, but
+the reply source, an untrimmed or derived subject and the send-request id exist
+only on the consumed rows. Those retries answered 404, which D155 itself notes
+can lead a client to re-create the draft and send a duplicate.
+
+**Decision:** The fingerprint of a draft send is the draft id plus any forward
+source. A draft row is consumed in the transaction that enqueues its message, so
+one draft can produce only one message and its id identifies the request. A key
+used for another draft or action still returns 409. As under D155, a retry of the
+same consumed draft that changes other fields replays the original message.
+
+**Accepted consequence:** draft-send and approval keys completed before this
+change carry the old fingerprint and return 409, never a second send.
+
+**Complexity/resource budget:** Net deletion of the fingerprint rebuild and one
+store lookup. No schema change, migration, dependency or new route.
+
+## D176 — A new connector starts at the live event position
+
+**Date:** 2026-12-28.
+
+**Requirement:** A new webhook or relay connector stored checkpoint 0, so it was
+first sent every retained event of its inbox. Connecting an agent to an
+established inbox made it act on old mail.
+
+**Decision:** Creating a connector stores the newest event id as its checkpoint,
+in the transaction that creates it. There is no catch-up or replay option. An
+OpenClaw setup code subscribes when redeemed. Re-enrolling an existing gateway on
+the same inbox replaces credentials only and keeps the checkpoint, start time and
+role; it used to reset the checkpoint to 0. Moving a gateway to another inbox is
+a new subscription and starts at the live position.
+
+**Compatibility:** Stored checkpoints are not changed, including a connector that
+was created earlier and has never connected: it still receives its backlog.
+Acknowledgement, retry, pause and reconnect are unchanged.
+
+**Complexity/resource budget:** One subquery. No schema change, setting,
+dependency or route.
+
+## D177 — The requesting inbox never returns its own approval token
+
+**Date:** 2026-12-28. Applies D133 to mail read from a connected mailbox.
+
+**Requirement:** D133 excludes the requesting inbox from readable token delivery,
+but only arriving mail was checked. Gmail and Microsoft file the approval email
+in Sent, and an Assistant key could read the live token there. With D097, the
+token is the main protection of an email approval.
+
+**Decision:** A message fetched from a connected mailbox for reading, forwarding
+or draft editing is scanned after MIME decoding, including attached messages. If
+it carries a token issued for that inbox it is refused with 403. The rule applies
+to every role, because an Owner key can be the requester and people review the
+draft in Mammoth Mail. Listed subjects and previews show `REDACTED`, covering a
+marker whose colon a quoted mailto link percent-encoded (`%3A`, `%253A`) just as a
+literal one: recognition and redaction share one separator pattern, so a marker
+is hidden wherever it is seen. The scan is strict (it does not use the tolerant
+walker inbound storage uses), so it cannot skip a part it failed to reach. When
+it cannot read the whole message — a MIME nesting, part or header bound stopped
+it, a multipart traversal error (a malformed part header, for instance), a part
+exceeded the 10 MiB scan bound, or a part's read or transfer decode failed
+before its end — the read is withheld (unavailable) rather than served
+unscanned, so an unread or truncated part is never assumed clean. Inbound
+storage still keeps damaged mail (and attachments still extract from it), so
+only the approval guard fails closed. Marker-shaped text that was never issued
+stays readable, and a separate managed approver inbox still shows its copy
+(D133).
+
+**Not covered:** access to the mailbox outside Mammoth Mail, and a search hit on
+a bounce or reply whose subject does not name the approval.
+
+**Complexity/resource budget:** One decode of each fetched message, and a second
+fetch for an IMAP attachment while a request is pending. No schema change,
+dependency, setting or route.
+
+
+## D178 — A truncated attachment decode is refused, not read as a missing boundary
+
+**Requirement:** D175 keeps incoming mail with a missing closing boundary and
+refuses a download whose transfer decode fails. A base64 part cut short at a
+quantum boundary, or missing its final padding, makes both the multipart framing
+and the transfer decoder end in `io.ErrUnexpectedEOF`, so the earlier fix
+served the truncated prefix as the whole file.
+
+**Decision:** `ExtractAttachment` copies the undecoded part from the multipart
+reader first. Only an `io.ErrUnexpectedEOF` from that copy is the framing
+ending without a closing boundary, where the part bytes are all present and the
+download proceeds. The part is then decoded; any decode error, including an
+`io.ErrUnexpectedEOF` from a stream cut short, refuses the download. A part with
+no closing boundary whose data is complete still downloads in full. The whole
+part is buffered in memory for the decode, bounded by the message size cap.
+
+**Not covered:** distinguishing a base64 stream that is genuinely missing its
+final padding from one truncated by the transport; both are refused.
+
+**Complexity/resource budget:** One in-memory copy of the part being extracted,
+inside the existing temporary-file download path. No schema change, dependency,
+setting or route.

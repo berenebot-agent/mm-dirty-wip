@@ -1116,20 +1116,3 @@ func (s *Store) LatestInboundMessageInThread(ctx context.Context, accountID, inb
 	}
 	return m, err
 }
-
-// IdempotentMessage returns the message an already-completed idempotency key
-// enqueued. ok is false for an unknown or still-pending key.
-func (s *Store) IdempotentMessage(ctx context.Context, accountID, key string) (string, bool, error) {
-	if key == "" {
-		return "", false, nil
-	}
-	var mid, status string
-	err := s.read.QueryRowContext(ctx, `SELECT message_id,status FROM outbound_idempotency WHERE account_id=? AND idem_key=?`, accountID, key).Scan(&mid, &status)
-	if err == sql.ErrNoRows {
-		return "", false, nil
-	}
-	if err != nil {
-		return "", false, err
-	}
-	return mid, status == "done" && mid != "", nil
-}

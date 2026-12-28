@@ -224,6 +224,13 @@ func (s *Store) GetRemoteArrival(ctx context.Context, accountID, id string) (Rem
 	return scanRemoteArrival(s.read.QueryRowContext(ctx, remoteArrivalSelect+` WHERE account_id=? AND id=?`, accountID, id))
 }
 
+// MoveRemoteArrival records where an arrival's message now sits, so later reads
+// by arrival id follow it. A locator another arrival already holds is left alone.
+func (s *Store) MoveRemoteArrival(ctx context.Context, accountID, id, folderPath string, uidValidity, uid uint32) error {
+	_, err := s.write.ExecContext(ctx, `UPDATE OR IGNORE inbox_remote_arrivals SET folder_path=?,remote_uid_validity=?,remote_uid=? WHERE account_id=? AND id=?`, folderPath, uidValidity, uid, accountID, id)
+	return err
+}
+
 // RemoteArrivalMessageID resolves the RFC Message-ID of an arrival.
 func (s *Store) RemoteArrivalMessageID(ctx context.Context, accountID, id string) (string, error) {
 	a, err := s.GetRemoteArrival(ctx, accountID, id)

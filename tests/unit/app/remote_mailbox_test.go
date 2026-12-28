@@ -300,6 +300,8 @@ func roleForTestFolder(path string) string {
 		return model.FolderRoleSent
 	case "trash":
 		return model.FolderRoleTrash
+	case "junk":
+		return model.FolderRoleSpam
 	default:
 		return model.FolderRoleFolder
 	}

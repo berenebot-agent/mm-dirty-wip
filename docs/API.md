@@ -1250,6 +1250,11 @@ GET  /v1/send-requests?inbox={id}&active=true
   not a per-request argument. Expiry begins only when the notification is handed
   to the outbound path, so a request whose notification could not be sent is
   reported as `failed` rather than silently awaiting approval.
+- A connected mailbox can hold the approval email itself, usually in Sent. Its
+  body, raw content and attachments return `403` from the requesting inbox for
+  every role, a token in a listed subject or preview reads `REDACTED`, and
+  `/v1/search` omits approval mail while a request is pending. The message can
+  still be listed, moved and deleted.
 - Workflow events: `draft.send_requested`, `draft.send_request_cancelled`,
   `draft.approved`, `draft.rejected`, `draft.sent`, `draft.send_failed`,
   `draft.notification_sent`, `draft.notification_failed`.
@@ -1324,10 +1329,11 @@ Use a fresh key for each distinct operation and retain it only for retries.
 
 Each key is bound to the parsed send inputs before send-time defaults are
 applied: inbox, reply/forward source (which also identifies the action), sender,
-recipients, subject, text, HTML and attachment names, types and bytes. Draft and
-approval identifiers are included when present. JSON formatting and recipient
-string-versus-array syntax do not affect the binding, but changed input values
-(including an omitted sender versus an explicit sender) do.
+recipients, subject, text, HTML and attachment names, types and bytes. JSON
+formatting and recipient string-versus-array syntax do not affect the binding,
+but changed input values (including an omitted sender versus an explicit sender)
+do. A draft send or approval is bound to the draft it consumes instead: a draft
+can only be sent once, so a retry of that draft returns the same message.
 
 - An identical retry after enqueue returns the original message with `200`,
   without sending again, even while that message is awaiting delivery, and
@@ -1347,7 +1353,8 @@ checked.
 **Upgrade compatibility (D154):** Existing keys created before request binding
 was introduced have no fingerprint and return `409`, even for identical retries.
 Their messages are not sent again. Reconcile the original message's status
-before using a fresh key; blindly changing the key can send a duplicate.
+before using a fresh key; blindly changing the key can send a duplicate. The same
+applies to draft-send and approval keys created before D175.
 
 ```http
 POST /v1/send
@@ -1949,6 +1956,10 @@ Authentication is chosen per client:
   once at creation/rotation).
 - **signature** — `X-Mail-Signature: t=<unix>,v1=<hex>`, HMAC-SHA256 over
   `t + "." + body` with the client secret.
+
+A new webhook starts at the current event: it receives events recorded after it
+was created, never earlier ones. Pausing it, editing it or rotating its secret
+keeps its position.
 
 Delivery is durable and inbox-ordered: HTTP 2xx acknowledges and advances the
 cursor; failures retry with capped exponential backoff and a delivery not

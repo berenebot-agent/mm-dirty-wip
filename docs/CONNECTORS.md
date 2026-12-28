@@ -110,9 +110,21 @@ records deliberate provider differences. `/examples/python`, `/examples/bash`
 and `/examples/curl` provide runnable examples; Python uses only the standard
 library, while Bash needs `curl` and `jq`.
 
+## Where a new connector starts
+
+A new Hermes, OpenClaw or webhook connector receives mail that arrives after it
+is created. Earlier mail is not delivered and there is no replay option; read it
+through the API. An OpenClaw setup code starts the connector when it is redeemed,
+not when it is generated.
+
+After that the position is durable. Mail that arrives while a connector is
+offline or paused is delivered when it returns, and rotating a secret or
+re-enrolling the same gateway on the same inbox keeps the position. Moving a
+gateway to another inbox starts it at new mail there.
+
 ## Hermes Relay
 
-Hermes connects *out* to Mammoth Mail over a WebSocket. No inbound port is required on the Hermes host. Unacknowledged messages are replayed when it reconnects.
+Hermes connects *out* to Mammoth Mail over a WebSocket. No inbound port is required on the Hermes host. Messages that arrived since it was created and are not yet acknowledged are delivered when it reconnects.
 
 1. **Copy the generated block** into your gateway's `.env` — usually `~/.hermes/.env`. Replace any existing `GATEWAY_RELAY_*` lines; only one relay connection can own a gateway.
 

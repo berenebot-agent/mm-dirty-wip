@@ -6114,6 +6114,10 @@ function generateBearerSecret() {
       host.replaceChildren(status);
       status.classList.remove('pending');
       status.setAttribute('aria-busy', 'false');
+      if (failure && failure.withheld) {
+        status.textContent = failure.withheld;
+        return;
+      }
       status.textContent = 'Could not load the message body. ';
       var retry = document.createElement('button');
       retry.type = 'button';

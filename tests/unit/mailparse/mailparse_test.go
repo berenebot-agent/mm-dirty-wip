@@ -483,3 +483,112 @@ func TestParseAcceptsLargeRealisticHeaders(t *testing.T) {
 		t.Fatalf("realistic large headers rejected: err=%v to=%d", err, len(p.To))
 	}
 }
+
+// TestExtractAttachmentRefusesTruncatedEncoding probes the case where the
+// transfer decoder and the multipart framing both end in io.ErrUnexpectedEOF:
+// a base64 part cut off at a quantum boundary or missing its final padding,
+// with or without the closing boundary. The framing error is not proof the
+// decoded bytes are complete, so the download is refused rather than serving
+// the prefix as the whole file. A plain part with no closing boundary is
+// framing-only and still downloads.
+func TestExtractAttachmentRefusesTruncatedEncoding(t *testing.T) {
+	t.Parallel()
+	head := "From: a@example.net\r\nSubject: trunc\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nbody\r\n--b\r\nContent-Disposition: attachment; filename=a.bin\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+	for name, body := range map[string]string{
+		"cut mid-quantum, closed":      "aGVsbG8\r\n--b--\r\n",
+		"cut mid-quantum, no boundary": "aGVsbG8\r\n",
+		"missing padding, closed":      "aGVsbG8h=\r\n--b--\r\n",
+		"missing padding, no boundary": "aGVsbG8h=\r\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := t.TempDir() + "/m.eml"
+			if err := os.WriteFile(path, []byte(head+body), 0600); err != nil {
+				t.Fatal(err)
+			}
+			var got bytes.Buffer
+			if err := mailparse.ExtractAttachment(path, 1, &got); err == nil {
+				t.Fatalf("truncated attachment served: %q", got.String())
+			} else if got.Len() != 0 {
+				t.Fatalf("refused download still wrote %q", got.String())
+			}
+		})
+	}
+	for name, body := range map[string]string{
+		"complete data, no boundary": "aGVsbG8h\r\n",
+		"plain no boundary":          "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			raw := head + body
+			if body == "" {
+				raw = "From: a@example.net\r\nSubject: trunc\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=a.bin\r\n\r\nhello"
+			}
+			path := t.TempDir() + "/m.eml"
+			if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+				t.Fatal(err)
+			}
+			var got bytes.Buffer
+			if err := mailparse.ExtractAttachment(path, 1, &got); err != nil {
+				t.Fatalf("readable attachment refused: %v", err)
+			}
+			want := "hello!"
+			if body == "" {
+				want = "hello"
+			}
+			if got.String() != want {
+				t.Fatalf("attachment = %q, want %q", got.String(), want)
+			}
+		})
+	}
+}
+
+// TestVisitContentReportsIncompleteScan proves the completeness flag is false
+// whenever decoded content was unread: a read error, a part over the scan
+// bound, or a MIME walk stopped by a bound. Readable mail stays complete.
+func TestVisitContentReportsIncompleteScan(t *testing.T) {
+	t.Parallel()
+	head := "From: a@example.net\r\nSubject: scan\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nhello\r\n--b\r\n"
+	scan := func(raw string) (string, bool) {
+		var seen strings.Builder
+		complete := mailparse.VisitContent([]byte(raw), func(b []byte) { seen.Write(b) })
+		return seen.String(), complete
+	}
+	t.Run("ordinary mail", func(t *testing.T) {
+		text, ok := scan(head + "Content-Type: text/plain\r\n\r\nworld\r\n--b--\r\n")
+		if !ok || !strings.Contains(text, "hello") || !strings.Contains(text, "world") {
+			t.Fatalf("complete=%v text=%q", ok, text)
+		}
+	})
+	t.Run("malformed base64 part", func(t *testing.T) {
+		text, ok := scan(head + "Content-Type: text/plain\r\nContent-Transfer-Encoding: base64\r\n\r\naGVsbG8h!!!!\r\n--b--\r\n")
+		if ok {
+			t.Fatalf("truncated decode reported complete, text=%q", text)
+		}
+		if !strings.Contains(text, "hello") {
+			t.Fatalf("readable prefix lost: %q", text)
+		}
+	})
+	t.Run("part over scan bound", func(t *testing.T) {
+		text, ok := scan(head + "Content-Type: text/plain\r\n\r\n" + strings.Repeat("a", 10<<20+16) + "\r\n--b--\r\n")
+		if ok {
+			t.Fatalf("part truncated at the scan bound reported complete (%d bytes)", len(text))
+		}
+	})
+	t.Run("malformed part header stops strict walk", func(t *testing.T) {
+		// The second part's header block is not a header: the multipart reader
+		// returns a protocol error. Tolerant inbound storage keeps what it has,
+		// but the strict scan must report the rest unread rather than clean.
+		raw := "From: a@example.net\r\nSubject: scan\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nfirst\r\n--b\r\nnot a header\r\n\r\nsecond\r\n--b--\r\n"
+		if text, ok := scan(raw); ok || !strings.Contains(text, "first") || strings.Contains(text, "second") {
+			t.Fatalf("complete=%v text=%q, want incomplete with the unreachable part unread", ok, text)
+		}
+	})
+	t.Run("walk stopped by part bound", func(t *testing.T) {
+		raw := "From: a@example.net\r\nSubject: scan\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\none\r\n--b\r\nContent-Type: text/plain\r\n\r\ntwo\r\n--b--\r\n"
+		if _, ok := scan(raw); !ok {
+			t.Fatal("unbounded scan reported incomplete")
+		}
+		if mailparse.VisitContent([]byte(raw), func([]byte) {}, mailparse.Limits{MaxParts: 1}) {
+			t.Fatalf("walk stopped at MaxParts reported complete")
+		}
+	})
+}

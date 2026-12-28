@@ -351,6 +351,11 @@ func TestRelayDisconnectReconnectReplay(t *testing.T) {
 	secret := "relay-secret-abcdefghijklmnopqrstuvwxyz"
 	se, _ := cryptox.EncryptWithAAD(svc.EncryptionKey, []byte(secret), []byte(app.RelaySecretAAD("gateway-replay")))
 	de, _ := cryptox.EncryptWithAAD(svc.EncryptionKey, []byte("delivery-secret"), []byte(app.RelaySecretAAD("gateway-replay")))
+	// Mail from before the connector existed is never delivered: the first
+	// frame below must be the first event recorded after creation.
+	if _, _, _, err = st.CommitInbound(ctx, store.InboundRecord{Inbox: box, Provider: "mailgun", ProviderDeliveryID: "replay-0", RFCMessageID: "<r0@test>", From: model.Address{Address: "alice@outside.test"}, To: []string{box.Address}, EnvelopeTo: []string{box.Address}, Subject: "Before", Text: "zero", RawPath: "messages/r0.eml", SizeBytes: 4, ReceivedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
 	conn, err := st.CreateHermesConnection(ctx, rec, "gateway-replay", se, de)
 	if err != nil {
 		t.Fatal(err)

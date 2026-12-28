@@ -78,7 +78,8 @@ func (w *WebhookWorker) RunOnce(ctx context.Context) error {
 //
 // A remote-arrival event (payload remote=true) has no local message row: it is
 // resolved to its durable arrival record instead. A control or handoff-skipped
-// arrival is never forwarded.
+// arrival is never forwarded, nor is one since trashed, junked or deleted on the
+// server. An arrival that cannot be checked is retried.
 func (w *WebhookWorker) deliverableMessage(ctx context.Context, d store.PendingWebhookDelivery) (model.Message, *store.RemoteArrival, bool, error) {
 	if IsRemotePayload(d.Payload) {
 		arrival, err := w.svc.Store.GetRemoteArrival(ctx, d.Client.AccountID, d.EntityID)
@@ -93,6 +94,13 @@ func (w *WebhookWorker) deliverableMessage(ctx context.Context, d store.PendingW
 		}
 		if arrival.InboxID != d.Client.InboxID {
 			return model.Message{}, nil, true, nil
+		}
+		if w.svc.RemoteArrivals != nil {
+			current, discarded, err := w.svc.RemoteArrivals.CurrentArrival(ctx, arrival)
+			if err != nil || discarded {
+				return model.Message{}, nil, discarded, err
+			}
+			arrival = current
 		}
 		m := model.Message{
 			ID:           arrival.ID,

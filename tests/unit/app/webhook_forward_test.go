@@ -83,7 +83,6 @@ func TestWebhookForwardEnvelopeHeadersAndExactMIME(t *testing.T) {
 	// A sender exercising RFC 3986 escaping: space, plus, @, and a unicode rune.
 	const sender = "Ünicode + Tag <user+tag@outside.test>"
 	raw := "From: Header <header@outside.test>\r\nTo: " + box.Address + "\r\nSubject: forward exact\r\nMessage-ID: <fwd-exact@test>\r\nDate: " + time.Now().Format(time.RFC1123Z) + "\r\n\r\nbody with \r\n CRLF preserved"
-	messageID, wantBody := seedForwardMessage(t, svc, u.AccountID, dom.ID, box.Address, sender, raw)
 
 	const token = "forward-bearer-token"
 	enc, _ := svc.EncryptSecretAAD(app.WebhookSecretAAD(u.AccountID, box.ID), []byte(token))
@@ -91,6 +90,7 @@ func TestWebhookForwardEnvelopeHeadersAndExactMIME(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	messageID, wantBody := seedForwardMessage(t, svc, u.AccountID, dom.ID, box.Address, sender, raw)
 	cap := newForwardCapture()
 	srv := cap.serve()
 	defer srv.Close()
@@ -140,13 +140,13 @@ func TestWebhookForwardMissingSenderEmitsEmptyHeader(t *testing.T) {
 	svc, u, dom, box := testService(t)
 	ctx := context.Background()
 	raw := "From: Header <header@outside.test>\r\nTo: " + box.Address + "\r\nSubject: no sender\r\nMessage-ID: <fwd-nosender@test>\r\nDate: " + time.Now().Format(time.RFC1123Z) + "\r\n\r\nbody"
-	seedForwardMessage(t, svc, u.AccountID, dom.ID, box.Address, "", raw)
 
 	enc, _ := svc.EncryptSecretAAD(app.WebhookSecretAAD(u.AccountID, box.ID), []byte("tok"))
 	cl, err := svc.Store.CreateWebhookClient(ctx, u.AccountID, box.ID, "ep", "https://hooks.example.test/x", "forward", "bearer", enc)
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedForwardMessage(t, svc, u.AccountID, dom.ID, box.Address, "", raw)
 	cap := newForwardCapture()
 	srv := cap.serve()
 	defer srv.Close()
@@ -172,13 +172,13 @@ func TestWebhookRetryKeepsEnvelopeMetadata(t *testing.T) {
 	svc.Config.WebhookRetryWindow = time.Hour
 	ctx := context.Background()
 	raw := "From: Header <header@outside.test>\r\nTo: " + box.Address + "\r\nSubject: retry\r\nMessage-ID: <fwd-retry@test>\r\nDate: " + time.Now().Format(time.RFC1123Z) + "\r\n\r\nbody"
-	seedForwardMessage(t, svc, u.AccountID, dom.ID, box.Address, "retry-sender@outside.test", raw)
 
 	enc, _ := svc.EncryptSecretAAD(app.WebhookSecretAAD(u.AccountID, box.ID), []byte("tok"))
 	cl, err := svc.Store.CreateWebhookClient(ctx, u.AccountID, box.ID, "ep", "https://hooks.example.test/x", "forward", "bearer", enc)
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedForwardMessage(t, svc, u.AccountID, dom.ID, box.Address, "retry-sender@outside.test", raw)
 	attempts := 0
 	var secondFrom string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -238,13 +238,13 @@ func TestWebhookSpamSkipsWithoutNetworkAndReleaseDelivers(t *testing.T) {
 	svc, u, dom, box := testService(t)
 	ctx := context.Background()
 	raw := "From: Header <header@outside.test>\r\nTo: " + box.Address + "\r\nSubject: spam skip\r\nMessage-ID: <fwd-spam@test>\r\nDate: " + time.Now().Format(time.RFC1123Z) + "\r\n\r\nbody"
-	seedForwardMessage(t, svc, u.AccountID, dom.ID, box.Address, "spam-sender@outside.test", raw)
 
 	enc, _ := svc.EncryptSecretAAD(app.WebhookSecretAAD(u.AccountID, box.ID), []byte("tok"))
 	cl, err := svc.Store.CreateWebhookClient(ctx, u.AccountID, box.ID, "ep", "fork", "forward", "bearer", enc)
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedForwardMessage(t, svc, u.AccountID, dom.ID, box.Address, "spam-sender@outside.test", raw)
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
@@ -311,13 +311,13 @@ func TestWebhookDeletedMessageDoesNotStall(t *testing.T) {
 	svc, u, dom, box := testService(t)
 	ctx := context.Background()
 	raw := "From: Header <header@outside.test>\r\nTo: " + box.Address + "\r\nSubject: deleted\r\nMessage-ID: <fwd-deleted@test>\r\nDate: " + time.Now().Format(time.RFC1123Z) + "\r\n\r\nbody"
-	messageID, _ := seedForwardMessage(t, svc, u.AccountID, dom.ID, box.Address, "s@outside.test", raw)
 
 	enc, _ := svc.EncryptSecretAAD(app.WebhookSecretAAD(u.AccountID, box.ID), []byte("tok"))
 	cl, err := svc.Store.CreateWebhookClient(ctx, u.AccountID, box.ID, "ep", "https://hooks.example.test/x", "forward", "bearer", enc)
 	if err != nil {
 		t.Fatal(err)
 	}
+	messageID, _ := seedForwardMessage(t, svc, u.AccountID, dom.ID, box.Address, "s@outside.test", raw)
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
@@ -435,13 +435,13 @@ func TestWebhookRetrySkippedWhenMessageBecomesSpam(t *testing.T) {
 	svc.Config.WebhookRetryWindow = time.Hour
 	ctx := context.Background()
 	raw := "From: Header <header@outside.test>\r\nTo: " + box.Address + "\r\nSubject: retry spam\r\nMessage-ID: <retry-spam@test>\r\nDate: " + time.Now().Format(time.RFC1123Z) + "\r\n\r\nbody"
-	seedForwardMessage(t, svc, u.AccountID, dom.ID, box.Address, "s@outside.test", raw)
 
 	enc, _ := svc.EncryptSecretAAD(app.WebhookSecretAAD(u.AccountID, box.ID), []byte("tok"))
 	cl, err := svc.Store.CreateWebhookClient(ctx, u.AccountID, box.ID, "ep", "https://hooks.example.test/x", "forward", "bearer", enc)
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedForwardMessage(t, svc, u.AccountID, dom.ID, box.Address, "s@outside.test", raw)
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
@@ -517,7 +517,6 @@ func TestWebhookForwardContractFixture(t *testing.T) {
 	ctx := context.Background()
 	const sender = "Invoice + Co <billing+ap@outside.test>"
 	raw := "From: Invoice Co <billing+ap@outside.test>\r\nTo: " + box.Address + "\r\nSubject: Invoice INV-1\r\nMessage-ID: <fixture@test>\r\nDate: " + time.Now().Format(time.RFC1123Z) + "\r\n\r\nsynthetic fixture body"
-	seedForwardMessage(t, svc, u.AccountID, dom.ID, box.Address, sender, raw)
 
 	const token = "fixture-bearer-token"
 	enc, _ := svc.EncryptSecretAAD(app.WebhookSecretAAD(u.AccountID, box.ID), []byte(token))
@@ -525,6 +524,7 @@ func TestWebhookForwardContractFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedForwardMessage(t, svc, u.AccountID, dom.ID, box.Address, sender, raw)
 	cap := newForwardCapture()
 	srv := cap.serve()
 	defer srv.Close()

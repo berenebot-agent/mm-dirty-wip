@@ -621,6 +621,13 @@ func (s *Server) uiRemoteMessageBody(w http.ResponseWriter, r *http.Request) {
 	mb := mailboxBackend{srv: s, inbox: box, remote: s.remoteMailbox(), routed: true, p: p}
 	path, _, ferr := mb.remote.FetchRemoteRaw(r.Context(), p, box.ID, id)
 	if ferr != nil {
+		var refused *model.MailboxError
+		if errors.As(ferr, &refused) && refused.Kind == model.ErrKindForbidden {
+			// Withheld on purpose, so the reader says why and offers no retry.
+			w.Header().Set("Cache-Control", "no-store")
+			writeJSON(w, http.StatusForbidden, map[string]any{"withheld": refused.Message})
+			return
+		}
 		s.writeRemoteBodyError(w, r, p, box)
 		return
 	}

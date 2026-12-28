@@ -117,7 +117,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-## golang.org/x/net v0.64.0
+## golang.org/x/net v0.65.0
 
 HTML tokenizer used by bluemonday, and the embedded Public Suffix List used by
 the MX edge (`internal/mxagent`) for DMARC organizational-domain alignment.
@@ -149,7 +149,7 @@ CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 
-## golang.org/x/crypto v0.61.0
+## golang.org/x/crypto v0.62.0
 
 PBKDF2 key derivation (`golang.org/x/crypto/pbkdf2`) used by
 `internal/cryptox` to stretch a passphrase `APP_ENCRYPTION_KEY`. Licence:

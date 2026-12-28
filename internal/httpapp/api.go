@@ -1229,6 +1229,11 @@ func (s *Server) apiAttachment(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if err := mailparse.ExtractAttachment(path, a.PartIndex, w); err != nil {
 		s.Log.Error("attachment extraction", "error", err)
+		// The attachment is decoded to a temp file first, so nothing was sent
+		// before this error: clear the download headers and report it.
+		w.Header().Del("Content-Disposition")
+		w.Header().Del("Content-Type")
+		writeError(w, http.StatusNotFound, "attachment data unavailable")
 	}
 }
 
