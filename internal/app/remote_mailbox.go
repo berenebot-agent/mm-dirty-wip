@@ -640,6 +640,7 @@ func (m *RemoteMailboxService) InstallRemoteBridges() {
 	// The remote forwarder lets the demand-based webhook/Hermes workers fetch a
 	// detected remote arrival's raw MIME without speaking IMAP.
 	m.Service.RemoteForwarder = m
+	m.Service.RemoteArrivals = m
 	// The remote message resolver lets a reply/forward target a remote message
 	// whose body lives only on the server.
 	m.Service.RemoteMessages = m

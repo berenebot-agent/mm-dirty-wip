@@ -44,6 +44,9 @@ type Server struct {
 	// a slow handler can hold an event for at most that long.
 	ackTimeout      time.Duration
 	processingLease time.Duration
+	// remoteRetry is the pause before re-checking a remote event that could not
+	// be verified against its mail server.
+	remoteRetry time.Duration
 	// bodyFor fetches a short preview of a remote message the first time it is
 	// relayed. It is installed by cmd/server over the remote mailbox service; nil
 	// means remote events carry only their metadata summary.
@@ -86,6 +89,7 @@ func New(svc *app.Service) *Server {
 		upgrader:        ws.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }},
 		ackTimeout:      defaultRelayAckTimeout,
 		processingLease: defaultProcessingLease,
+		remoteRetry:     30 * time.Second,
 	}
 }
 
@@ -100,6 +104,10 @@ func (s *Server) SetAckTimeoutsForTest(ackTimeout, processingLease time.Duration
 		s.processingLease = processingLease
 	}
 }
+
+// SetRemoteRetryForTest shortens the pause before an unverifiable remote event
+// is checked again.
+func (s *Server) SetRemoteRetryForTest(d time.Duration) { s.remoteRetry = d }
 
 // SetRemoteBody installs the source of a short preview body for relayed remote
 // arrivals. It is set once at startup.
@@ -507,6 +515,31 @@ func (s *Server) runLoop(ctx context.Context, c *ws.Conn, h store.HermesConnecti
 					_ = s.Store.AckHermesEvent(ctx, h.ID, ev.ID)
 					after = ev.ID
 					continue
+				}
+				if s.Service.RemoteArrivals != nil {
+					current, discarded, cerr := s.Service.RemoteArrivals.CurrentArrival(ctx, arrival)
+					if cerr != nil {
+						// Hold the event, keeping the socket: the mail server
+						// being unreachable is not the gateway's fault.
+						s.Log.Warn("relay remote check failed, holding event", "gateway_id", h.GatewayID, "cursor", ev.Cursor, "error", cerr)
+						select {
+						case err := <-errCh:
+							return err
+						case <-ctx.Done():
+							return ctx.Err()
+						case <-time.After(s.remoteRetry):
+						}
+						if err := wr.JSON(map[string]any{"type": "ping"}); err != nil {
+							return err
+						}
+						continue
+					}
+					if discarded {
+						_ = s.Store.AckHermesEvent(ctx, h.ID, ev.ID)
+						after = ev.ID
+						continue
+					}
+					arrival = current
 				}
 				if derr := s.deliverRemote(ctx, h, wr, ev, arrival, &after, ackCh, beatCh, errCh); derr != nil {
 					return derr

@@ -119,6 +119,10 @@ All notable changes to Mammoth Mail are documented here. This project follows
   longer receive trashed mail as new. An Assistant connector's reply to a sent
   message is addressed to its recipients instead of the inbox itself, and an
   Owner connector can reply to connected-mailbox mail filed outside Inbox.
+- **Connected-mailbox mail trashed before delivery is no longer sent as new.** A
+  paused webhook or offline Hermes relay checks where the message is before
+  delivering it: Trash, Spam and deleted messages are skipped, and other moves
+  still deliver. While the mail server cannot be reached, the event waits.
 - **`GET /v1/admin/clients` no longer returns relay secrets in encrypted form.**
 - **New connectors start with new mail.** A new Hermes, OpenClaw or webhook
   connector was first sent every stored event of its inbox, oldest first. It now

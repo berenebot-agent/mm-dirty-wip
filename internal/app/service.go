@@ -123,6 +123,9 @@ type Service struct {
 	// a remote message without speaking IMAP. It is never a global: one bridge per
 	// Service.
 	RemoteForwarder RemoteForwarder
+	// RemoteArrivals re-checks a remote arrival just before webhook or relay
+	// delivery. Installed with the other remote bridges; nil skips the check.
+	RemoteArrivals RemoteArrivalChecker
 	// RemoteDetection drives an on-demand remote-arrival detection pass for an
 	// inbox and reports its pending approvals. cmd/server installs the process
 	// RemoteWorker; when nil (tests, or a deployment that wires no watcher) the
