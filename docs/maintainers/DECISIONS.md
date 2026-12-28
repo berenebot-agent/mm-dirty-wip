@@ -7139,10 +7139,14 @@ token is the main protection of an email approval.
 or draft editing is scanned after MIME decoding, including attached messages. If
 it carries a token issued for that inbox it is refused with 403. The rule applies
 to every role, because an Owner key can be the requester and people review the
-draft in Mammoth Mail. Listed subjects and previews show `REDACTED`. Live search
-omits approval mail while a request is pending, since a full-text match can
-confirm a guess. Marker-shaped text that was never issued stays readable, and a
-separate managed approver inbox still shows its copy (D133).
+draft in Mammoth Mail. Listed subjects and previews show `REDACTED`, covering a
+marker whose colon a quoted mailto link percent-encoded (`%3A`, `%253A`) just as a
+literal one: recognition and redaction share one separator pattern, so a marker
+is hidden wherever it is seen. When the scan cannot reach the whole message — a
+MIME nesting, part or header bound stopped it — the read is withheld (unavailable)
+rather than served unscanned, so an unread part is never assumed clean. Marker-
+shaped text that was never issued stays readable, and a separate managed approver
+inbox still shows its copy (D133).
 
 **Not covered:** access to the mailbox outside Mammoth Mail, and a search hit on
 a bounce or reply whose subject does not name the approval.

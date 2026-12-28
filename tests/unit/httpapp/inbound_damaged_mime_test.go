@@ -2,6 +2,7 @@ package httpapp_test
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -34,10 +35,14 @@ func TestInboundAcceptsDamagedMIME(t *testing.T) {
 	for name, tc := range map[string]struct {
 		raw         string
 		attachments int
+		// served is the decoded attachment a download returns, or "" when the
+		// part is damaged and its download is refused rather than served as a
+		// truncated file.
+		served string
 	}{
-		"bad base64":               {mixed + file + "aGVsbG8h!!!!\r\n--b--\r\n", 1},
-		"missing closing boundary": {mixed + file + "aGVsbG8h\r\n", 1},
-		"bad quoted-printable":     {head + "Subject: damaged\r\nContent-Type: text/plain\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nreadable body =ZZ", 0},
+		"bad base64":               {mixed + file + "aGVsbG8h!!!!\r\n--b--\r\n", 1, ""},
+		"missing closing boundary": {mixed + file + "aGVsbG8h\r\n", 1, "hello!"},
+		"bad quoted-printable":     {head + "Subject: damaged\r\nContent-Type: text/plain\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nreadable body =ZZ", 0, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if rr := post(tc.raw, name); rr.Code != 200 {
@@ -57,7 +62,13 @@ func TestInboundAcceptsDamagedMIME(t *testing.T) {
 			}
 			for _, a := range atts {
 				rr := apiDo(h, "GET", "/v1/attachments/"+a.ID, adminKey(t, svc, u), "")
-				if rr.Code != 200 || !strings.HasPrefix(rr.Body.String(), "hello!") {
+				if tc.served == "" {
+					if rr.Code != http.StatusNotFound || strings.Contains(rr.Body.String(), "hello!") {
+						t.Fatalf("damaged attachment served = %d %q, want refused without partial data", rr.Code, rr.Body.String())
+					}
+					continue
+				}
+				if rr.Code != 200 || !strings.HasPrefix(rr.Body.String(), tc.served) {
 					t.Fatalf("attachment = %d %q", rr.Code, rr.Body.String())
 				}
 			}

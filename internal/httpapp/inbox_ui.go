@@ -1904,6 +1904,12 @@ func (s *Server) serveAttachment(w http.ResponseWriter, r *http.Request, inline 
 	}
 	if err := mailparse.ExtractAttachment(path, a.PartIndex, w); err != nil {
 		s.Log.Error("attachment extraction", "error", err)
+		// Nothing was written to the response body: the attachment is decoded
+		// to a temp file first. Clear the download headers so an error page
+		// cannot be taken for the file, and report the damaged part.
+		w.Header().Del("Content-Disposition")
+		w.Header().Del("Content-Type")
+		http.Error(w, "attachment data unavailable", http.StatusNotFound)
 	}
 }
 

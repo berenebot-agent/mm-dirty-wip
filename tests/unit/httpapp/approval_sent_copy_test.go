@@ -284,6 +284,9 @@ func TestApprovalTokenInConnectedSentFolder(t *testing.T) {
 			// A button reply from an address that is not the approver leaves a
 			// live token in a subject; a bounce returns the original attached.
 			mailbox.add("stray-reply", "inbox", head("other@outside.test", sentCopyAddress, "[GH-APPROVE:"+token+"] Draft", "stray")+"Content-Type: text/plain\r\n\r\nApprove\r\n", false)
+			// The same reply quoted through a percent-encoded mailto link leaves
+			// the marker encoded: it is still the live token and must be hidden.
+			mailbox.add("encoded-reply", "inbox", head("other@outside.test", sentCopyAddress, "Re: [GH-APPROVE%3A"+token+"] Encoded", "encoded")+"Content-Type: text/plain\r\n\r\nApprove\r\n", false)
 			mailbox.add("bounce", "inbox", head("postmaster@outside.test", sentCopyAddress, "Undeliverable", "bounce")+
 				"Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nnot delivered\r\n--b\r\nContent-Type: message/rfc822\r\nContent-Disposition: attachment; filename=original.eml\r\n\r\n"+string(raw)+"\r\n--b--\r\n", false)
 
@@ -292,7 +295,7 @@ func TestApprovalTokenInConnectedSentFolder(t *testing.T) {
 			var page struct {
 				Items []struct{ ID, Subject string } `json:"items"`
 			}
-			if rr.Code != 200 || json.Unmarshal(rr.Body.Bytes(), &page) != nil || len(page.Items) != 4 {
+			if rr.Code != 200 || json.Unmarshal(rr.Body.Bytes(), &page) != nil || len(page.Items) != 5 {
 				t.Fatalf("list: %d %s", rr.Code, rr.Body)
 			}
 			ids := map[string]string{}
@@ -300,6 +303,8 @@ func TestApprovalTokenInConnectedSentFolder(t *testing.T) {
 				switch {
 				case strings.HasPrefix(m.Subject, "Approval required"):
 					ids["approval copy"] = m.ID
+				case strings.Contains(m.Subject, "Encoded"):
+					ids["encoded reply"] = m.ID
 				case strings.Contains(m.Subject, "GH-APPROVE"):
 					ids["stray reply"] = m.ID
 				case m.Subject == "Undeliverable":
@@ -308,20 +313,25 @@ func TestApprovalTokenInConnectedSentFolder(t *testing.T) {
 					ids["ordinary"] = m.ID
 				}
 			}
-			if len(ids) != 4 {
+			if len(ids) != 5 {
 				t.Fatalf("listed %#v", page.Items)
 			}
 
 			leaks := func(surface string, rr *httptest.ResponseRecorder) {
 				t.Helper()
-				if body := rr.Body.String(); strings.Contains(body, token) || strings.Contains(body, url.QueryEscape(token)) {
-					t.Errorf("%s returned the live approval token to the Assistant (status %d)", surface, rr.Code)
+				body := rr.Body.String()
+				// A listed subject or preview must not carry the marker in either
+				// the literal or the percent-encoded form.
+				for _, form := range []string{"GH-APPROVE:" + token, "GH-APPROVE%3A" + token, url.QueryEscape(token)} {
+					if strings.Contains(body, form) {
+						t.Errorf("%s returned the live approval token to the Assistant (status %d)", surface, rr.Code)
+					}
 				}
 			}
 			leaks("message list", rr)
 			leaks("thread list", apiGet(t, h, "/v1/inboxes/"+box.ID+"/threads", asst))
 			leaks("search", apiGet(t, h, "/v1/search?inbox="+box.ID+"&q=GH-REQUEST", asst))
-			for _, name := range []string{"approval copy", "stray reply", "bounce"} {
+			for _, name := range []string{"approval copy", "stray reply", "encoded reply", "bounce"} {
 				base := "/v1/messages/" + ids[name]
 				for _, path := range []string{"", "/content", "/attachments", "/attachments/1", "/attachments/2"} {
 					leaks(name+" "+path, apiGet(t, h, base+path, asst))

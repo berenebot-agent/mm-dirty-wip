@@ -107,7 +107,10 @@ All notable changes to Mammoth Mail are documented here. This project follows
 - **Incoming mail with damaged MIME is kept.** Broken base64 or a missing closing
   boundary made webhook and MX delivery refuse the message permanently. The
   readable content is now stored with the complete raw message; size, nesting,
-  part and header limits still refuse.
+  part and header limits still refuse. Downloading an attachment whose part
+  encoding is broken is refused (`404`) instead of serving the truncated prefix
+  as the whole file; a part that was readable but had no closing boundary still
+  downloads in full.
 - **Relay connectors follow the webhook and reply rules.** Hermes and OpenClaw no
   longer receive trashed mail as new. An Assistant connector's reply to a sent
   message is addressed to its recipients instead of the inbox itself, and an
@@ -121,7 +124,10 @@ All notable changes to Mammoth Mail are documented here. This project follows
   Outlook and some IMAP servers keep the approval email in Sent, where an
   Assistant key could read the token that authorizes its own send. Mammoth Mail
   now refuses to open approval mail from the requesting inbox, for every role
-  (`403`), and hides the token in subjects and previews. See D177.
+  (`403`), and hides the token in subjects and previews, including a
+  percent-encoded marker a quoted mailto link carries. A message too complex to
+  scan within the MIME limits is withheld rather than served unscanned. See
+  D177.
 
 - **The Tusk MX setup wizard no longer waits on a receiver before it saves.**
   The receivers step used to disable **Next** until a receiver went ready,

@@ -16,13 +16,20 @@ import (
 // the Assistant asked for, so the requesting inbox never returns it (D133,
 // D177). The approver's own separate inbox still does.
 
+// approvalSeparator matches the colon between a marker and its token, literal
+// or percent-encoded as a mailto link carries it (once or more). Recognition
+// and redaction share this so a marker is hidden exactly where it is seen.
+const approvalSeparator = `(?::|%(?:25)*3A)`
+
 // approvalMarkerRe finds a control token wherever a client may have put it: a
 // bracketed marker, or a mailto link where the colon is percent-encoded, once
 // or more. An encoded subject can turn "_" into a space.
-var approvalMarkerRe = regexp.MustCompile(`(?i)GH-(?:APPROVE|REJECT|REQUEST)(?::|%(?:25)*3A)([A-Za-z0-9_ -]{16,})`)
+var approvalMarkerRe = regexp.MustCompile(`(?i)GH-(?:APPROVE|REJECT|REQUEST)` + approvalSeparator + `([A-Za-z0-9_ -]{16,})`)
 
-// approvalSnippetRe also matches a marker the provider cut short.
-var approvalSnippetRe = regexp.MustCompile(`(?i)GH-(APPROVE|REJECT|REQUEST):[A-Za-z0-9_ -]*`)
+// approvalSnippetRe also matches a marker the provider cut short, and a
+// percent-encoded marker the lookup cannot resolve because the token was
+// clipped or the row is gone.
+var approvalSnippetRe = regexp.MustCompile(`(?i)GH-(APPROVE|REJECT|REQUEST)` + approvalSeparator + `[A-Za-z0-9_ -]*`)
 
 // carriesApprovalToken reports whether any text holds a token issued for this
 // inbox. Marker-shaped text that was never issued is ordinary mail.
@@ -68,13 +75,19 @@ func (m *RemoteMailboxService) refuseApprovalMail(ctx context.Context, accountID
 		}
 	}
 	collect(raw)
-	mailparse.VisitContent(raw, collect, m.Service.mimeLimits())
+	complete := mailparse.VisitContent(raw, collect, m.Service.mimeLimits())
 	carries, err := m.carriesApprovalToken(ctx, accountID, inboxID, texts...)
 	if err != nil {
 		return mapStoreError(err)
 	}
 	if carries {
 		return model.NewMailboxError(model.ErrKindForbidden, "This is an approval email. Its content is not available from the inbox that requested the approval.", false, nil)
+	}
+	if !complete {
+		// The scan stopped at a MIME bound or a damaged header block, so a
+		// token could sit in a part it never reached. Fail safe and withhold
+		// the body rather than treat the unread part as clean.
+		return model.NewMailboxError(model.ErrKindUnavailable, "the message could not be scanned for an approval token", true, nil)
 	}
 	return nil
 }

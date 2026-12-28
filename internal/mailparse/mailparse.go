@@ -509,6 +509,16 @@ func ExtractAttachment(path string, index int, w io.Writer, limits ...Limits) er
 	if err != nil {
 		return err
 	}
+	// Decode to a temporary file first. A broken part encoding makes the
+	// transfer decoder stop mid-stream; writing straight to w would have
+	// already sent the prefix, so a damaged attachment would download as a
+	// complete file. Only a clean decode is copied out.
+	tmp, err := os.CreateTemp("", "attachment-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	defer tmp.Close()
 	target := 0
 	found := false
 	err = walkMIME(textproto.MIMEHeader(msg.Header), msg.Body, func(info partInfo, r io.Reader) error {
@@ -519,8 +529,15 @@ func ExtractAttachment(path string, index int, w io.Writer, limits ...Limits) er
 		if target != index {
 			return nil
 		}
-		if _, err := io.Copy(w, decodeTransfer(info.Transfer, r)); err != nil {
-			return err
+		if _, err := io.Copy(tmp, decodeTransfer(info.Transfer, r)); err != nil {
+			// io.ErrUnexpectedEOF is the multipart framing ending without a
+			// closing boundary (common in real mail); the decoded part bytes
+			// are complete, so keep them. Any other error is a broken transfer
+			// encoding whose decode stopped mid-stream: refuse the download
+			// instead of serving the truncated prefix as the whole file.
+			if !errors.Is(err, io.ErrUnexpectedEOF) {
+				return err
+			}
 		}
 		found = true
 		return errWalkStop
@@ -531,7 +548,11 @@ func ExtractAttachment(path string, index int, w io.Writer, limits ...Limits) er
 	if !found {
 		return fmt.Errorf("attachment not found")
 	}
-	return nil
+	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	_, err = io.Copy(w, tmp)
+	return err
 }
 
 // ExtractAllAttachments extracts every attachment in one traversal. The
