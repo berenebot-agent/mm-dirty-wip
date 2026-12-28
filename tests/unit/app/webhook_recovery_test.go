@@ -38,12 +38,39 @@ func TestWebhookPreparationFailuresDoNotBlockClients(t *testing.T) {
 			svc.Config.WebhookRetryWindow = time.Hour
 			ctx := context.Background()
 			remote := name == "remote transient" || name == "remote ambiguous" || name == "remote cache miss" || name == "remote deleted"
+			if remote {
+				box = standaloneInbox(t, svc, u.AccountID, "webhook@remote.example")
+			}
+			enc, err := svc.EncryptSecretAAD(app.WebhookSecretAAD(u.AccountID, box.ID), []byte("test-secret"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			badSecret := enc
+			if name == "secret unreadable" {
+				badSecret = "unreadable"
+			}
+			var badCalls, goodCalls atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/bad" {
+					badCalls.Add(1)
+				} else {
+					goodCalls.Add(1)
+				}
+				w.WriteHeader(204)
+			}))
+			defer srv.Close()
+			bad, err := svc.Store.CreateWebhookClient(ctx, u.AccountID, box.ID, "bad", srv.URL+"/bad", "forward", "signature", badSecret)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := svc.Store.CreateWebhookClient(ctx, u.AccountID, box.ID, "good", srv.URL+"/good", "notify", "signature", enc); err != nil {
+				t.Fatal(err)
+			}
 			var eventID int64
 			var path string
 			var raw []byte
 			fetch := &webhookRemoteFetch{}
 			if remote {
-				box = standaloneInbox(t, svc, u.AccountID, "webhook@remote.example")
 				a, _, err := svc.Store.RecordRemoteArrival(ctx, u.AccountID, box.ID, store.RemoteArrivalInput{FolderPath: "INBOX", UIDValidity: 7, UID: 42, RFCMessageID: "<remote-webhook@test>"})
 				if err != nil {
 					t.Fatal(err)
@@ -85,31 +112,6 @@ func TestWebhookPreparationFailuresDoNotBlockClients(t *testing.T) {
 					}
 				}
 				eventID = receivedEventID(t, svc, u.AccountID, box.ID)
-			}
-			enc, err := svc.EncryptSecretAAD(app.WebhookSecretAAD(u.AccountID, box.ID), []byte("test-secret"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			badSecret := enc
-			if name == "secret unreadable" {
-				badSecret = "unreadable"
-			}
-			var badCalls, goodCalls atomic.Int32
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path == "/bad" {
-					badCalls.Add(1)
-				} else {
-					goodCalls.Add(1)
-				}
-				w.WriteHeader(204)
-			}))
-			defer srv.Close()
-			bad, err := svc.Store.CreateWebhookClient(ctx, u.AccountID, box.ID, "bad", srv.URL+"/bad", "forward", "signature", badSecret)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := svc.Store.CreateWebhookClient(ctx, u.AccountID, box.ID, "good", srv.URL+"/good", "notify", "signature", enc); err != nil {
-				t.Fatal(err)
 			}
 			worker := app.NewWebhookWorker(svc)
 			worker.SetHTTPClient(srv.Client())
@@ -169,7 +171,6 @@ func TestWebhookRetryWindowAnchoredToFirstAttempt(t *testing.T) {
 	svc, u, dom, box := testService(t)
 	svc.Config.WebhookRetryWindow = time.Hour
 	ctx := context.Background()
-	seedWebhookMessage(t, svc, u.AccountID, dom.ID, box.Address)
 	enc, err := svc.EncryptSecretAAD(app.WebhookSecretAAD(u.AccountID, box.ID), []byte("secret"))
 	if err != nil {
 		t.Fatal(err)
@@ -187,6 +188,7 @@ func TestWebhookRetryWindowAnchoredToFirstAttempt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedWebhookMessage(t, svc, u.AccountID, dom.ID, box.Address)
 	worker := app.NewWebhookWorker(svc)
 	worker.SetHTTPClient(srv.Client())
 	if err := worker.RunOnce(ctx); err != nil {

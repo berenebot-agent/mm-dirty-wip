@@ -43,6 +43,14 @@ func TestRelayRemoteReplyStoresBodyQuestion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	rec := store.EnrollRecord{AccountID: u.AccountID, InboxID: inbox.ID, Name: "Hermes"}
+	secret := "relay-secret-abcdefghijklmnopqrstuvwxyz"
+	se, _ := cryptox.EncryptWithAAD(svc.EncryptionKey, []byte(secret), []byte(app.RelaySecretAAD("gateway-preview")))
+	de, _ := cryptox.EncryptWithAAD(svc.EncryptionKey, []byte("delivery-secret"), []byte(app.RelaySecretAAD("gateway-preview")))
+	conn, err := st.CreateHermesConnection(ctx, rec, "gateway-preview", se, de)
+	if err != nil {
+		t.Fatal(err)
+	}
 	arrival, _, err := st.RecordRemoteArrival(ctx, u.AccountID, inbox.ID, store.RemoteArrivalInput{
 		FolderPath: "INBOX", UIDValidity: 3, UID: 77, RFCMessageID: "<preview@test>",
 		FromAddress: "alice@outside.test", FromName: "Alice", Subject: "Remote subject", SizeBytes: 12,
@@ -51,14 +59,6 @@ func TestRelayRemoteReplyStoresBodyQuestion(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, _, err := st.RecordRemoteArrivalEvent(ctx, u.AccountID, inbox.ID, arrival); err != nil {
-		t.Fatal(err)
-	}
-	rec := store.EnrollRecord{AccountID: u.AccountID, InboxID: inbox.ID, Name: "Hermes"}
-	secret := "relay-secret-abcdefghijklmnopqrstuvwxyz"
-	se, _ := cryptox.EncryptWithAAD(svc.EncryptionKey, []byte(secret), []byte(app.RelaySecretAAD("gateway-preview")))
-	de, _ := cryptox.EncryptWithAAD(svc.EncryptionKey, []byte("delivery-secret"), []byte(app.RelaySecretAAD("gateway-preview")))
-	conn, err := st.CreateHermesConnection(ctx, rec, "gateway-preview", se, de)
-	if err != nil {
 		t.Fatal(err)
 	}
 	rs := hermesrelay.New(svc)

@@ -1030,7 +1030,22 @@ func (m *RemoteMailboxService) FetchRemoteRaw(ctx context.Context, p model.Princ
 	return m.fetchRemoteRawFor(ctx, p.AccountID, inboxID, messageID, &rec)
 }
 
+// fetchRemoteRawFor fetches a message for a caller to read, so it refuses the
+// requesting inbox's approval mail. Arrival classification, which must see the
+// token, fetches through fetchArrivalRawToTemp instead.
 func (m *RemoteMailboxService) fetchRemoteRawFor(ctx context.Context, accountID, inboxID, messageID string, rec *store.RemoteMessage) (string, int64, error) {
+	path, size, err := m.fetchRemoteRaw(ctx, accountID, inboxID, messageID, rec)
+	if err != nil {
+		return "", 0, err
+	}
+	if err := m.refuseApprovalMail(ctx, accountID, inboxID, path); err != nil {
+		m.CleanupRemoteRaw(path)
+		return "", 0, err
+	}
+	return path, size, nil
+}
+
+func (m *RemoteMailboxService) fetchRemoteRaw(ctx context.Context, accountID, inboxID, messageID string, rec *store.RemoteMessage) (string, int64, error) {
 	if m.IsMicrosoft(ctx, accountID, inboxID) {
 		return m.microsoftRaw(ctx, accountID, inboxID, messageID)
 	}
@@ -1139,6 +1154,20 @@ func (m *RemoteMailboxService) fetchRemoteAttachmentFor(ctx context.Context, acc
 	if len(part) == 0 {
 		return RemoteAttachment{}, model.NewMailboxError(model.ErrKindInvalid, "a MIME part path is required", false, nil)
 	}
+	// IMAP serves a part still encoded and without its headers, so approval mail
+	// can only be recognised from the whole message. Only a pending request has
+	// a token worth that second fetch.
+	pending, err := m.Service.Store.CountPendingSendRequests(ctx, accountID, inboxID)
+	if err != nil {
+		return RemoteAttachment{}, mapStoreError(err)
+	}
+	if pending > 0 {
+		whole, _, werr := m.fetchRemoteRawFor(ctx, accountID, inboxID, messageID, &rec)
+		if werr != nil {
+			return RemoteAttachment{}, werr
+		}
+		m.CleanupRemoteRaw(whole)
+	}
 	sess, _, err := m.open(ctx, accountID, inboxID)
 	if err != nil {
 		return RemoteAttachment{}, err
@@ -1242,7 +1271,8 @@ func (m *RemoteMailboxService) ResolveRemoteReply(ctx context.Context, accountID
 		return model.Message{}, false, nil
 	}
 	msg := remoteMessageToModelMessage(rec)
-	msg.Direction = m.remoteView(ctx, rec).Direction
+	view := m.remoteView(ctx, rec)
+	msg.Direction, msg.Subject = view.Direction, view.Subject
 	return msg, true, nil
 }
 

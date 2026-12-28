@@ -135,10 +135,14 @@ func (s *Store) EnrollHermesConnection(ctx context.Context, token, gatewayID, se
 	if _, err = tx.ExecContext(ctx, `UPDATE hermes_enroll_tokens SET used_at=? WHERE id=?`, now, id); err != nil {
 		return HermesConnection{}, err
 	}
+	conn, err := hermesConnectionTx(ctx, tx, connID)
+	if err != nil {
+		return HermesConnection{}, err
+	}
 	if err = tx.Commit(); err != nil {
 		return HermesConnection{}, err
 	}
-	return hermesConnectionFrom(connID, rec, gatewayID, secretEnc, deliveryEnc, now), nil
+	return conn, nil
 }
 
 // CreateHermesConnection creates or rotates a connection for an already
@@ -161,22 +165,31 @@ func (s *Store) CreateHermesConnection(ctx context.Context, r EnrollRecord, gate
 	if err != nil {
 		return HermesConnection{}, err
 	}
+	conn, err := hermesConnectionTx(ctx, tx, id)
+	if err != nil {
+		return HermesConnection{}, err
+	}
 	if err = tx.Commit(); err != nil {
 		return HermesConnection{}, err
 	}
-	return hermesConnectionFrom(id, r, gatewayID, secretEnc, deliveryEnc, now), nil
+	return conn, nil
 }
 
+// liveEventPositionSQL is the newest event id at subscription time. A new
+// connector stores it as its checkpoint, in the same write transaction that
+// creates the connector, so it receives only events recorded afterwards.
+const liveEventPositionSQL = `(SELECT COALESCE(MAX(id),0) FROM events)`
+
 func (s *Store) upsertHermesConnectionTx(ctx context.Context, tx *sql.Tx, r EnrollRecord, gatewayID, secretEnc, deliveryEnc, now string) (string, error) {
-	var existingID, existingAccount string
-	err := tx.QueryRowContext(ctx, `SELECT c.id,c.account_id FROM clients c JOIN client_push p ON p.client_id=c.id WHERE p.gateway_id=? AND c.type IN (`+relayKindsSQL+`)`, gatewayID).Scan(&existingID, &existingAccount)
+	var existingID, existingAccount, existingInbox string
+	err := tx.QueryRowContext(ctx, `SELECT c.id,c.account_id,p.inbox_id FROM clients c JOIN client_push p ON p.client_id=c.id WHERE p.gateway_id=? AND c.type IN (`+relayKindsSQL+`)`, gatewayID).Scan(&existingID, &existingAccount, &existingInbox)
 	switch {
 	case err == sql.ErrNoRows:
 		id := idgen.New("hrm")
 		if _, err = tx.ExecContext(ctx, `INSERT INTO clients(id,account_id,type,name,created_at) VALUES(?,?,?,?,?)`, id, r.AccountID, string(r.Kind), r.Name, now); err != nil {
 			return "", err
 		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO client_push(client_id,inbox_id,gateway_id,secret_encrypted,delivery_key_encrypted) VALUES(?,?,?,?,?)`, id, r.InboxID, gatewayID, secretEnc, deliveryEnc); err != nil {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO client_push(client_id,inbox_id,gateway_id,secret_encrypted,delivery_key_encrypted,last_ack_event_id) VALUES(?,?,?,?,?,`+liveEventPositionSQL+`)`, id, r.InboxID, gatewayID, secretEnc, deliveryEnc); err != nil {
 			return "", err
 		}
 		return id, nil
@@ -184,24 +197,33 @@ func (s *Store) upsertHermesConnectionTx(ctx context.Context, tx *sql.Tx, r Enro
 		return "", err
 	case existingAccount != r.AccountID:
 		return "", ErrForbidden
-	default:
-		if _, err = tx.ExecContext(ctx, `UPDATE clients SET account_id=?,type=?,name=?,created_at=? WHERE id=?`, r.AccountID, string(r.Kind), r.Name, now, existingID); err != nil {
+	case existingInbox == r.InboxID:
+		// Re-enrolling the same gateway on the same inbox replaces credentials
+		// only. The subscription, its checkpoint and its start time stay, so
+		// events it has not acknowledged are still delivered.
+		if _, err = tx.ExecContext(ctx, `UPDATE clients SET type=?,name=? WHERE id=?`, string(r.Kind), r.Name, existingID); err != nil {
 			return "", err
 		}
-		if _, err = tx.ExecContext(ctx, `UPDATE client_push SET inbox_id=?,secret_encrypted=?,delivery_key_encrypted=?,last_ack_event_id=0 WHERE client_id=?`, r.InboxID, secretEnc, deliveryEnc, existingID); err != nil {
+		if _, err = tx.ExecContext(ctx, `UPDATE client_push SET secret_encrypted=?,delivery_key_encrypted=? WHERE client_id=?`, secretEnc, deliveryEnc, existingID); err != nil {
+			return "", err
+		}
+		return existingID, nil
+	default:
+		// Another inbox is a new subscription, so it starts at the live position.
+		if _, err = tx.ExecContext(ctx, `UPDATE clients SET type=?,name=?,created_at=? WHERE id=?`, string(r.Kind), r.Name, now, existingID); err != nil {
+			return "", err
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE client_push SET inbox_id=?,secret_encrypted=?,delivery_key_encrypted=?,last_ack_event_id=`+liveEventPositionSQL+` WHERE client_id=?`, r.InboxID, secretEnc, deliveryEnc, existingID); err != nil {
 			return "", err
 		}
 		return existingID, nil
 	}
 }
 
-func hermesConnectionFrom(id string, r EnrollRecord, gatewayID, secretEnc, deliveryEnc, now string) HermesConnection {
-	kind := r.Kind
-	if kind == "" {
-		kind = KindHermes
-	}
-	return HermesConnection{ID: id, AccountID: r.AccountID, InboxID: r.InboxID, Name: r.Name, GatewayID: gatewayID, SecretEncrypted: secretEnc, DeliveryKeyEncrypted: deliveryEnc, Kind: string(kind), OutboundRole: "owner", CreatedAt: parseTime(now)}
+func hermesConnectionTx(ctx context.Context, tx *sql.Tx, id string) (HermesConnection, error) {
+	return scanHermes(tx.QueryRowContext(ctx, `SELECT c.id,c.account_id,p.inbox_id,c.name,c.type,p.gateway_id,p.secret_encrypted,p.delivery_key_encrypted,p.last_ack_event_id,c.created_at,p.last_connected_at,p.outbound_role FROM clients c JOIN client_push p ON p.client_id=c.id WHERE c.id=?`, id))
 }
+
 func scanHermes(row interface{ Scan(...any) error }) (HermesConnection, error) {
 	var h HermesConnection
 	var cr string

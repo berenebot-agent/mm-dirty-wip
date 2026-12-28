@@ -176,6 +176,17 @@ a decision on the specific draft whose token they hold).
 attestation without losing email approvals entirely on that path, and the
 mailbox credentials already gate who can place mail in the connected inbox.
 
+**Keeping the token from the requester:** Gmail, Microsoft and some IMAP servers
+file the approval email in the connected mailbox's Sent folder, and a reply or
+bounce can bring the token back. Mammoth Mail refuses to return such a message
+from the requesting inbox, for every role, and hides the token in listings
+(`D177`). This covers access through Mammoth Mail only. An agent that also has
+the mailbox's own credentials, or another client's access to it, can read the
+token there, so do not give a requesting agent direct access to the mailbox. One
+gap remains in live search: while a request is pending, a bounce or reply whose
+subject does not name the approval can still appear as a hit, without its
+content.
+
 **Eventual fix (out of scope until then):** the same provenance flag or local
 DKIM verification proposed for `D058`/`D059`. Revisit only alongside an explicit
 decision to change approval behaviour.

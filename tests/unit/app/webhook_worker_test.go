@@ -56,7 +56,6 @@ func TestWebhookWorkerNotifySignsAndAcks(t *testing.T) {
 	t.Parallel()
 	svc, u, dom, box := testService(t)
 	ctx := context.Background()
-	messageID := seedWebhookMessage(t, svc, u.AccountID, dom.ID, box.Address)
 
 	const secret = "webhook-signing-secret"
 	enc, err := svc.EncryptSecretAAD(app.WebhookSecretAAD(u.AccountID, box.ID), []byte(secret))
@@ -66,6 +65,7 @@ func TestWebhookWorkerNotifySignsAndAcks(t *testing.T) {
 	if _, err := svc.Store.CreateWebhookClient(ctx, u.AccountID, box.ID, "ep", "https://hooks.example.test/x", "notify", "signature", enc); err != nil {
 		t.Fatal(err)
 	}
+	messageID := seedWebhookMessage(t, svc, u.AccountID, dom.ID, box.Address)
 
 	var gotBody []byte
 	var gotSig, gotEvent, gotCursor string
@@ -121,7 +121,6 @@ func TestWebhookWorkerForwardStreamsRawMIME(t *testing.T) {
 	t.Parallel()
 	svc, u, dom, box := testService(t)
 	ctx := context.Background()
-	seedWebhookMessage(t, svc, u.AccountID, dom.ID, box.Address)
 
 	const secret = "forward-token"
 	enc, _ := svc.EncryptSecretAAD(app.WebhookSecretAAD(u.AccountID, box.ID), []byte(secret))
@@ -129,6 +128,7 @@ func TestWebhookWorkerForwardStreamsRawMIME(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedWebhookMessage(t, svc, u.AccountID, dom.ID, box.Address)
 
 	var body []byte
 	var contentType, auth string
@@ -163,13 +163,13 @@ func TestWebhookWorkerRetriesOnServerError(t *testing.T) {
 	t.Parallel()
 	svc, u, dom, box := testService(t)
 	ctx := context.Background()
-	seedWebhookMessage(t, svc, u.AccountID, dom.ID, box.Address)
 
 	enc, _ := svc.EncryptSecretAAD(app.WebhookSecretAAD(u.AccountID, box.ID), []byte("s"))
 	cl, err := svc.Store.CreateWebhookClient(ctx, u.AccountID, box.ID, "ep", "https://hooks.example.test/x", "notify", "signature", enc)
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedWebhookMessage(t, svc, u.AccountID, dom.ID, box.Address)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "nope", http.StatusInternalServerError)
 	}))
@@ -208,7 +208,6 @@ func TestWebhookBackedOffClientDoesNotBlockOthers(t *testing.T) {
 	t.Parallel()
 	svc, u, dom, box := testService(t)
 	ctx := context.Background()
-	seedWebhookMessage(t, svc, u.AccountID, dom.ID, box.Address)
 
 	enc, _ := svc.EncryptSecretAAD(app.WebhookSecretAAD(u.AccountID, box.ID), []byte("s"))
 	failing, err := svc.Store.CreateWebhookClient(ctx, u.AccountID, box.ID, "failing", "https://hooks.example.test/x", "notify", "signature", enc)
@@ -219,6 +218,7 @@ func TestWebhookBackedOffClientDoesNotBlockOthers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedWebhookMessage(t, svc, u.AccountID, dom.ID, box.Address)
 
 	badSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "nope", http.StatusInternalServerError)
@@ -280,13 +280,13 @@ func TestWebhookWorkerDeliveryLogRecordsSuccess(t *testing.T) {
 	t.Parallel()
 	svc, u, dom, box := testService(t)
 	ctx := context.Background()
-	messageID := seedWebhookMessage(t, svc, u.AccountID, dom.ID, box.Address)
 
 	enc, _ := svc.EncryptSecretAAD(app.WebhookSecretAAD(u.AccountID, box.ID), []byte("s"))
 	cl, err := svc.Store.CreateWebhookClient(ctx, u.AccountID, box.ID, "ep", "https://hooks.example.test/x", "notify", "signature", enc)
 	if err != nil {
 		t.Fatal(err)
 	}
+	messageID := seedWebhookMessage(t, svc, u.AccountID, dom.ID, box.Address)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -314,12 +314,12 @@ func TestCancelledWebhookAttemptPersistsBackoff(t *testing.T) {
 	svc, u, dom, box := testService(t)
 	svc.Config.WebhookRetryWindow = time.Hour
 	ctx := context.Background()
-	seedWebhookMessage(t, svc, u.AccountID, dom.ID, box.Address)
 	enc, _ := svc.EncryptSecretAAD(app.WebhookSecretAAD(u.AccountID, box.ID), []byte("s"))
 	cl, err := svc.Store.CreateWebhookClient(ctx, u.AccountID, box.ID, "slow", "https://hooks.example.test/x", "notify", "signature", enc)
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedWebhookMessage(t, svc, u.AccountID, dom.ID, box.Address)
 	release := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {

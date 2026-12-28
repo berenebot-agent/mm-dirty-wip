@@ -11,6 +11,8 @@ import (
 // including reply sources. No live provider call or sender-address guess occurs.
 func (m *RemoteMailboxService) remoteView(ctx context.Context, rec store.RemoteMessage) RemoteMessageView {
 	v := remoteView(rec)
+	v.Subject = m.redactApprovalSubject(ctx, rec.AccountID, rec.InboxID, v.Subject)
+	v.Snippet = redactApprovalSnippet(v.Snippet)
 	var sent, inbox bool
 	providerID, folder := "", rec.FolderPath
 	if m.IsGoogle(ctx, rec.AccountID, rec.InboxID) {

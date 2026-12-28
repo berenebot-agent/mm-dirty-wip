@@ -7103,3 +7103,50 @@ change carry the old fingerprint and return 409, never a second send.
 
 **Complexity/resource budget:** Net deletion of the fingerprint rebuild and one
 store lookup. No schema change, migration, dependency or new route.
+
+## D176 — A new connector starts at the live event position
+
+**Date:** 2026-12-28.
+
+**Requirement:** A new webhook or relay connector stored checkpoint 0, so it was
+first sent every retained event of its inbox. Connecting an agent to an
+established inbox made it act on old mail.
+
+**Decision:** Creating a connector stores the newest event id as its checkpoint,
+in the transaction that creates it. There is no catch-up or replay option. An
+OpenClaw setup code subscribes when redeemed. Re-enrolling an existing gateway on
+the same inbox replaces credentials only and keeps the checkpoint, start time and
+role; it used to reset the checkpoint to 0. Moving a gateway to another inbox is
+a new subscription and starts at the live position.
+
+**Compatibility:** Stored checkpoints are not changed, including a connector that
+was created earlier and has never connected: it still receives its backlog.
+Acknowledgement, retry, pause and reconnect are unchanged.
+
+**Complexity/resource budget:** One subquery. No schema change, setting,
+dependency or route.
+
+## D177 — The requesting inbox never returns its own approval token
+
+**Date:** 2026-12-28. Applies D133 to mail read from a connected mailbox.
+
+**Requirement:** D133 excludes the requesting inbox from readable token delivery,
+but only arriving mail was checked. Gmail and Microsoft file the approval email
+in Sent, and an Assistant key could read the live token there. With D097, the
+token is the main protection of an email approval.
+
+**Decision:** A message fetched from a connected mailbox for reading, forwarding
+or draft editing is scanned after MIME decoding, including attached messages. If
+it carries a token issued for that inbox it is refused with 403. The rule applies
+to every role, because an Owner key can be the requester and people review the
+draft in Mammoth Mail. Listed subjects and previews show `REDACTED`. Live search
+omits approval mail while a request is pending, since a full-text match can
+confirm a guess. Marker-shaped text that was never issued stays readable, and a
+separate managed approver inbox still shows its copy (D133).
+
+**Not covered:** access to the mailbox outside Mammoth Mail, and a search hit on
+a bounce or reply whose subject does not name the approval.
+
+**Complexity/resource budget:** One decode of each fetched message, and a second
+fetch for an IMAP attachment while a request is pending. No schema change,
+dependency, setting or route.

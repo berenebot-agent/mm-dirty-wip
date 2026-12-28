@@ -48,7 +48,7 @@ func (m *RemoteMailboxService) ListRemoteThreads(ctx context.Context, p model.Pr
 	}
 	out := make([]RemoteThreadView, 0, len(threads))
 	for _, t := range threads {
-		v := RemoteThreadView{Key: t.Key, InboxID: t.InboxID, Subject: t.Subject, MessageCount: t.MessageCount, UnreadCount: t.UnreadCount}
+		v := RemoteThreadView{Key: t.Key, InboxID: t.InboxID, Subject: m.redactApprovalSubject(ctx, p.AccountID, inboxID, t.Subject), MessageCount: t.MessageCount, UnreadCount: t.UnreadCount}
 		if t.LatestAt != nil {
 			v.LastMessageAt = parseStoreTime(*t.LatestAt)
 		}
@@ -73,7 +73,7 @@ func (m *RemoteMailboxService) GetRemoteThread(ctx context.Context, p model.Prin
 	if len(msgs) == 0 {
 		return RemoteThreadView{}, nil, model.NewMailboxError(model.ErrKindNotFound, "thread not found", false, nil)
 	}
-	view := RemoteThreadView{Key: threadKey, InboxID: inboxID, Subject: msgs[len(msgs)-1].Subject}
+	view := RemoteThreadView{Key: threadKey, InboxID: inboxID, Subject: m.redactApprovalSubject(ctx, p.AccountID, inboxID, msgs[len(msgs)-1].Subject)}
 	views := make([]RemoteMessageView, 0, len(msgs))
 	unread := 0
 	for _, msg := range msgs {
@@ -198,6 +198,15 @@ const remoteSearchDefaultLimit = 200
 
 // SearchRemote performs a live server search restricted to one folder in scope.
 func (m *RemoteMailboxService) SearchRemote(ctx context.Context, p model.Principal, inboxID string, q RemoteSearchQuery) (RemoteSearchResult, error) {
+	res, err := m.searchRemote(ctx, p, inboxID, q)
+	if err != nil {
+		return res, err
+	}
+	res.Items, err = m.withoutApprovalMail(ctx, p.AccountID, inboxID, res.Items)
+	return res, err
+}
+
+func (m *RemoteMailboxService) searchRemote(ctx context.Context, p model.Principal, inboxID string, q RemoteSearchQuery) (RemoteSearchResult, error) {
 	if m.IsMicrosoft(ctx, p.AccountID, inboxID) {
 		return m.searchMicrosoft(ctx, p, inboxID, q)
 	}

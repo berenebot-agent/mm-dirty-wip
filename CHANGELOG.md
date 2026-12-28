@@ -113,6 +113,15 @@ All notable changes to Mammoth Mail are documented here. This project follows
   message is addressed to its recipients instead of the inbox itself, and an
   Owner connector can reply to connected-mailbox mail filed outside Inbox.
 - **`GET /v1/admin/clients` no longer returns relay secrets in encrypted form.**
+- **New connectors start with new mail.** A new Hermes, OpenClaw or webhook
+  connector was first sent every stored event of its inbox, oldest first. It now
+  starts at the current event. Existing connectors keep their position, and
+  re-enrolling a gateway on the same inbox no longer resets it. See D176.
+- **An inbox no longer shows the approval token for its own requests.** Gmail,
+  Outlook and some IMAP servers keep the approval email in Sent, where an
+  Assistant key could read the token that authorizes its own send. Mammoth Mail
+  now refuses to open approval mail from the requesting inbox, for every role
+  (`403`), and hides the token in subjects and previews. See D177.
 
 - **The Tusk MX setup wizard no longer waits on a receiver before it saves.**
   The receivers step used to disable **Next** until a receiver went ready,
