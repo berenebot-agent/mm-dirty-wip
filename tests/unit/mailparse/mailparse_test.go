@@ -573,6 +573,15 @@ func TestVisitContentReportsIncompleteScan(t *testing.T) {
 			t.Fatalf("part truncated at the scan bound reported complete (%d bytes)", len(text))
 		}
 	})
+	t.Run("malformed part header stops strict walk", func(t *testing.T) {
+		// The second part's header block is not a header: the multipart reader
+		// returns a protocol error. Tolerant inbound storage keeps what it has,
+		// but the strict scan must report the rest unread rather than clean.
+		raw := "From: a@example.net\r\nSubject: scan\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nfirst\r\n--b\r\nnot a header\r\n\r\nsecond\r\n--b--\r\n"
+		if text, ok := scan(raw); ok || !strings.Contains(text, "first") || strings.Contains(text, "second") {
+			t.Fatalf("complete=%v text=%q, want incomplete with the unreachable part unread", ok, text)
+		}
+	})
 	t.Run("walk stopped by part bound", func(t *testing.T) {
 		raw := "From: a@example.net\r\nSubject: scan\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\none\r\n--b\r\nContent-Type: text/plain\r\n\r\ntwo\r\n--b--\r\n"
 		if _, ok := scan(raw); !ok {

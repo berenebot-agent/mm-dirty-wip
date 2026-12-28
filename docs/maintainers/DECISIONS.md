@@ -7142,14 +7142,17 @@ to every role, because an Owner key can be the requester and people review the
 draft in Mammoth Mail. Listed subjects and previews show `REDACTED`, covering a
 marker whose colon a quoted mailto link percent-encoded (`%3A`, `%253A`) just as a
 literal one: recognition and redaction share one separator pattern, so a marker
-is hidden wherever it is seen. When the scan cannot read the whole message — a
-MIME nesting, part or header bound stopped it, a part exceeded the 10 MiB scan
-bound, or a part's read or transfer decode failed before its end — the read is
-withheld (unavailable) rather than served unscanned, so an unread or truncated
-part is never assumed clean. Inbound storage still keeps damaged mail, so only
-the approval guard fails closed. Marker-shaped
-text that was never issued stays readable, and a separate managed approver inbox
-still shows its copy (D133).
+is hidden wherever it is seen. The scan is strict (it does not use the tolerant
+walker inbound storage uses), so it cannot skip a part it failed to reach. When
+it cannot read the whole message — a MIME nesting, part or header bound stopped
+it, a multipart traversal error (a malformed part header, for instance), a part
+exceeded the 10 MiB scan bound, or a part's read or transfer decode failed
+before its end — the read is withheld (unavailable) rather than served
+unscanned, so an unread or truncated part is never assumed clean. Inbound
+storage still keeps damaged mail (and attachments still extract from it), so
+only the approval guard fails closed. Marker-shaped text that was never issued
+stays readable, and a separate managed approver inbox still shows its copy
+(D133).
 
 **Not covered:** access to the mailbox outside Mammoth Mail, and a search hit on
 a bounce or reply whose subject does not name the approval.

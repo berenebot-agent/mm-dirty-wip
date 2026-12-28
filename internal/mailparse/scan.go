@@ -17,14 +17,16 @@ const maxScanPart = 10 << 20
 // damaged message is visited as far as it can be read.
 //
 // complete reports whether the whole message was reached and decoded within
-// the limits. It is false when the header block could not be read, the walk
-// stopped at a depth or part bound, a part was larger than the scan bound, or
-// a read or transfer decode failed before the part ended, so a caller
-// protecting a secret can fail safe instead of treating an unread part as
-// absent.
+// the limits. The walk is strict: unlike inbound storage, a tolerated multipart
+// traversal error (a malformed part header, for instance) stops the scan instead
+// of skipping the rest, so complete is false when the header block could not be
+// read, the walk stopped at a depth, part or traversal error, a part was larger
+// than the scan bound, or a read or transfer decode failed before the part
+// ended. A caller protecting a secret therefore fails safe instead of treating
+// an unread part as absent.
 func VisitContent(raw []byte, visit func([]byte), limits ...Limits) (complete bool) {
 	lim := resolveLimits(limits)
-	lim.damaged = true
+	lim.damaged = false
 	return visitContent(raw, visit, lim, lim.depth())
 }
 

@@ -472,6 +472,11 @@ func TestApprovalScanWithholdsUnreadablePart(t *testing.T) {
 	mixed := head("Damaged") + "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\nContent-Transfer-Encoding: base64\r\n\r\n"
 	fake.add("Archive", mixed+"aGVsbG8h!!!!\r\n--b--\r\n", "<damaged@test>", "Damaged")
 	fake.add("Archive", head("Large")+"Content-Type: text/plain\r\n\r\n"+strings.Repeat("a", 10<<20+16), "<large@test>", "Large")
+	// A malformed second part header makes the multipart reader return a
+	// protocol error; tolerant storage stops there, so the strict approval scan
+	// must withhold the message instead of reporting the unread part clean.
+	malformed := head("Malformed") + "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nfirst\r\n--b\r\nnot a header\r\n\r\nsecond\r\n--b--\r\n"
+	fake.add("Archive", malformed, "<malformed@test>", "Malformed")
 	fake.add("Archive", head("Ordinary")+"Content-Type: text/plain\r\n\r\nordinary body", "<ordinary@test>", "Ordinary")
 	refreshRemote(t, h, box.ID, admin)
 
@@ -486,7 +491,7 @@ func TestApprovalScanWithholdsUnreadablePart(t *testing.T) {
 	for _, m := range page.Items {
 		ids[m.Subject] = m.ID
 	}
-	for _, subject := range []string{"Damaged", "Large"} {
+	for _, subject := range []string{"Damaged", "Large", "Malformed"} {
 		if ids[subject] == "" {
 			t.Fatalf("listed %#v", page.Items)
 		}
@@ -494,7 +499,7 @@ func TestApprovalScanWithholdsUnreadablePart(t *testing.T) {
 		if rr.Code != http.StatusServiceUnavailable && rr.Code != http.StatusForbidden {
 			t.Errorf("%s content = %d %s, want withheld", subject, rr.Code, rr.Body)
 		}
-		if strings.Contains(rr.Body.String(), "aGVsbG8") || strings.Contains(rr.Body.String(), strings.Repeat("a", 64)) {
+		if strings.Contains(rr.Body.String(), "aGVsbG8") || strings.Contains(rr.Body.String(), strings.Repeat("a", 64)) || strings.Contains(rr.Body.String(), "second") {
 			t.Errorf("%s content returned unread body", subject)
 		}
 	}
