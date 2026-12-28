@@ -16,10 +16,12 @@ const maxScanPart = 10 << 20
 // search what a reader could see whatever transfer encoding carries it. A
 // damaged message is visited as far as it can be read.
 //
-// complete reports whether the whole message was reachable within the limits.
-// It is false when the header block could not be read or the walk stopped at a
-// depth, part or read bound, so a caller protecting a secret can fail safe
-// instead of treating an unread part as absent.
+// complete reports whether the whole message was reached and decoded within
+// the limits. It is false when the header block could not be read, the walk
+// stopped at a depth or part bound, a part was larger than the scan bound, or
+// a read or transfer decode failed before the part ended, so a caller
+// protecting a secret can fail safe instead of treating an unread part as
+// absent.
 func VisitContent(raw []byte, visit func([]byte), limits ...Limits) (complete bool) {
 	lim := resolveLimits(limits)
 	lim.damaged = true
@@ -36,11 +38,18 @@ func visitContent(raw []byte, visit func([]byte), lim Limits, depth int) (comple
 	}
 	visit([]byte(decodeHeader(msg.Header.Get("Subject"))))
 	complete = true
-	// A read error inside walkMIME ends the walk; the visit callback itself
-	// always returns nil so the walk's own error is the completeness signal.
+	// The visit callback always returns nil so the walk itself reports whether
+	// it reached every part; a part that could not be read in full is recorded
+	// here.
 	if walkMIME(textproto.MIMEHeader(msg.Header), msg.Body, func(info partInfo, r io.Reader) error {
-		// A read error keeps what was decoded before it.
-		body, _ := io.ReadAll(io.LimitReader(decodeTransfer(info.Transfer, r), maxScanPart))
+		// Whatever was decoded before a failure is still visited.
+		body, err := io.ReadAll(io.LimitReader(decodeTransfer(info.Transfer, r), maxScanPart+1))
+		if err != nil || len(body) > maxScanPart {
+			complete = false
+		}
+		if len(body) > maxScanPart {
+			body = body[:maxScanPart]
+		}
 		visit(convertCharset(body, info.Params["charset"]))
 		if strings.HasPrefix(strings.ToLower(info.Media), "message/") && !visitContent(body, visit, lim, depth-1) {
 			complete = false

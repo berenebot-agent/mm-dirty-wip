@@ -529,15 +529,18 @@ func ExtractAttachment(path string, index int, w io.Writer, limits ...Limits) er
 		if target != index {
 			return nil
 		}
-		if _, err := io.Copy(tmp, decodeTransfer(info.Transfer, r)); err != nil {
-			// io.ErrUnexpectedEOF is the multipart framing ending without a
-			// closing boundary (common in real mail); the decoded part bytes
-			// are complete, so keep them. Any other error is a broken transfer
-			// encoding whose decode stopped mid-stream: refuse the download
-			// instead of serving the truncated prefix as the whole file.
-			if !errors.Is(err, io.ErrUnexpectedEOF) {
-				return err
-			}
+		// Copy the undecoded part first: io.ErrUnexpectedEOF from that copy is
+		// the multipart framing ending without a closing boundary (common in
+		// real mail), where the part bytes are all there. Only after a complete
+		// read is the part decoded, and any decode error (including an
+		// io.ErrUnexpectedEOF from a base64 or quoted-printable stream cut
+		// short) refuses the download instead of serving a truncated prefix.
+		var enc bytes.Buffer
+		if _, err := io.Copy(&enc, r); err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
+			return err
+		}
+		if _, err := io.Copy(tmp, decodeTransfer(info.Transfer, &enc)); err != nil {
+			return err
 		}
 		found = true
 		return errWalkStop

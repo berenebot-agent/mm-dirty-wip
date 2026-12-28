@@ -109,8 +109,11 @@ All notable changes to Mammoth Mail are documented here. This project follows
   readable content is now stored with the complete raw message; size, nesting,
   part and header limits still refuse. Downloading an attachment whose part
   encoding is broken is refused (`404`) instead of serving the truncated prefix
-  as the whole file; a part that was readable but had no closing boundary still
-  downloads in full.
+  as the whole file; that includes a base64 part cut short at a quantum boundary
+  or missing its padding, whose framing error looked like a missing closing
+  boundary (D178). A part with complete data and no closing boundary still
+  downloads in full. The approval-token scan now withholds a message whose part
+  exceeded the scan bound or failed to decode instead of reporting it clean.
 - **Relay connectors follow the webhook and reply rules.** Hermes and OpenClaw no
   longer receive trashed mail as new. An Assistant connector's reply to a sent
   message is addressed to its recipients instead of the inbox itself, and an

@@ -7142,11 +7142,14 @@ to every role, because an Owner key can be the requester and people review the
 draft in Mammoth Mail. Listed subjects and previews show `REDACTED`, covering a
 marker whose colon a quoted mailto link percent-encoded (`%3A`, `%253A`) just as a
 literal one: recognition and redaction share one separator pattern, so a marker
-is hidden wherever it is seen. When the scan cannot reach the whole message — a
-MIME nesting, part or header bound stopped it — the read is withheld (unavailable)
-rather than served unscanned, so an unread part is never assumed clean. Marker-
-shaped text that was never issued stays readable, and a separate managed approver
-inbox still shows its copy (D133).
+is hidden wherever it is seen. When the scan cannot read the whole message — a
+MIME nesting, part or header bound stopped it, a part exceeded the 10 MiB scan
+bound, or a part's read or transfer decode failed before its end — the read is
+withheld (unavailable) rather than served unscanned, so an unread or truncated
+part is never assumed clean. Inbound storage still keeps damaged mail, so only
+the approval guard fails closed. Marker-shaped
+text that was never issued stays readable, and a separate managed approver inbox
+still shows its copy (D133).
 
 **Not covered:** access to the mailbox outside Mammoth Mail, and a search hit on
 a bounce or reply whose subject does not name the approval.
@@ -7154,3 +7157,27 @@ a bounce or reply whose subject does not name the approval.
 **Complexity/resource budget:** One decode of each fetched message, and a second
 fetch for an IMAP attachment while a request is pending. No schema change,
 dependency, setting or route.
+
+
+## D178 — A truncated attachment decode is refused, not read as a missing boundary
+
+**Requirement:** D175 keeps incoming mail with a missing closing boundary and
+refuses a download whose transfer decode fails. A base64 part cut short at a
+quantum boundary, or missing its final padding, makes both the multipart framing
+and the transfer decoder end in `io.ErrUnexpectedEOF`, so the earlier fix
+served the truncated prefix as the whole file.
+
+**Decision:** `ExtractAttachment` copies the undecoded part from the multipart
+reader first. Only an `io.ErrUnexpectedEOF` from that copy is the framing
+ending without a closing boundary, where the part bytes are all present and the
+download proceeds. The part is then decoded; any decode error, including an
+`io.ErrUnexpectedEOF` from a stream cut short, refuses the download. A part with
+no closing boundary whose data is complete still downloads in full. The whole
+part is buffered in memory for the decode, bounded by the message size cap.
+
+**Not covered:** distinguishing a base64 stream that is genuinely missing its
+final padding from one truncated by the transport; both are refused.
+
+**Complexity/resource budget:** One in-memory copy of the part being extracted,
+inside the existing temporary-file download path. No schema change, dependency,
+setting or route.

@@ -449,3 +449,56 @@ func TestApprovalTokenInIMAPSentFolder(t *testing.T) {
 		t.Errorf("search still filtered after cancel: %#v", hits)
 	}
 }
+
+// TestApprovalScanWithholdsUnreadablePart proves the approval-token guard
+// fails closed when VisitContent cannot read the whole message: a part whose
+// transfer encoding is truncated, or a part over the scan bound, is withheld as
+// unavailable because a token could sit in the unread bytes. Ordinary readable
+// mail is still served.
+func TestApprovalScanWithholdsUnreadablePart(t *testing.T) {
+	t.Parallel()
+	svc, h, u, _, box, fake := standaloneFixture(t)
+	// The 10 MiB scan bound sits above the default 5 MiB remote body cap; lift
+	// the cap so the part is fetched and the scan itself is what truncates.
+	svc.Config.MaxMessageBytes = 16 << 20
+	admin := adminKey(t, svc, u)
+	_, asst, err := svc.Store.CreateAPIKey(context.Background(), u.AccountID, "agent", false, map[string]string{box.ID: "assistant"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := func(subject string) string {
+		return "From: other@outside.test\r\nTo: " + box.Address + "\r\nSubject: " + subject + "\r\nMIME-Version: 1.0\r\n"
+	}
+	mixed := head("Damaged") + "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+	fake.add("Archive", mixed+"aGVsbG8h!!!!\r\n--b--\r\n", "<damaged@test>", "Damaged")
+	fake.add("Archive", head("Large")+"Content-Type: text/plain\r\n\r\n"+strings.Repeat("a", 10<<20+16), "<large@test>", "Large")
+	fake.add("Archive", head("Ordinary")+"Content-Type: text/plain\r\n\r\nordinary body", "<ordinary@test>", "Ordinary")
+	refreshRemote(t, h, box.ID, admin)
+
+	rr := apiGet(t, h, "/v1/messages?inbox="+box.ID+"&folder=Archive", asst)
+	var page struct {
+		Items []struct{ ID, Subject string } `json:"items"`
+	}
+	if rr.Code != 200 || json.Unmarshal(rr.Body.Bytes(), &page) != nil {
+		t.Fatalf("list: %d %s", rr.Code, rr.Body)
+	}
+	ids := map[string]string{}
+	for _, m := range page.Items {
+		ids[m.Subject] = m.ID
+	}
+	for _, subject := range []string{"Damaged", "Large"} {
+		if ids[subject] == "" {
+			t.Fatalf("listed %#v", page.Items)
+		}
+		rr := apiGet(t, h, "/v1/messages/"+ids[subject]+"/content", asst)
+		if rr.Code != http.StatusServiceUnavailable && rr.Code != http.StatusForbidden {
+			t.Errorf("%s content = %d %s, want withheld", subject, rr.Code, rr.Body)
+		}
+		if strings.Contains(rr.Body.String(), "aGVsbG8") || strings.Contains(rr.Body.String(), strings.Repeat("a", 64)) {
+			t.Errorf("%s content returned unread body", subject)
+		}
+	}
+	if rr := apiGet(t, h, "/v1/messages/"+ids["Ordinary"]+"/content", asst); rr.Code != 200 || !strings.Contains(rr.Body.String(), "ordinary body") {
+		t.Errorf("ordinary content = %d %s", rr.Code, rr.Body)
+	}
+}
