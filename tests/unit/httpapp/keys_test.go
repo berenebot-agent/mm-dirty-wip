@@ -88,7 +88,14 @@ func TestDashboardRendersKeyDialog(t *testing.T) {
 	// The Add-client dialog and its ids must appear exactly once. A duplicated
 	// copy makes the ids ambiguous for getElementById and the labels for/for
 	// associations, so a regression that renders it twice is caught here.
-	for _, id := range []string{"key-dialog", "key-form", "key-matrix", "key-type", "key-copy"} {
+	// The one-time result view pairs the API key with the API base URL, each
+	// with its own Copy button; the base comes from BASE_URL, not the Host header.
+	for _, want := range []string{`id="key-api-base"`, `id="key-api-base-url" data-base-url="http://example.test"`, `id="key-api-base-copy"`, `<div class="secret-row"><pre id="key-result-secret"></pre><button type="button" class="secondary" id="key-copy">Copy</button></div>`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("dashboard key result missing %q", want)
+		}
+	}
+	for _, id := range []string{"key-dialog", "key-form", "key-matrix", "key-type", "key-copy", "key-api-base", "key-api-base-url", "key-api-base-copy"} {
 		if n := strings.Count(body, `id="`+id+`"`); n != 1 {
 			t.Fatalf("dashboard has %d %q elements, want 1", n, id)
 		}

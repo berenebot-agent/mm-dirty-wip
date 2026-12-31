@@ -1046,6 +1046,9 @@
   var resultLabel = document.getElementById('key-result-label');
   var resultSecret = document.getElementById('key-result-secret');
   var copyBtn = document.getElementById('key-copy');
+  var apiBaseBox = document.getElementById('key-api-base');
+  var apiBaseURL = document.getElementById('key-api-base-url');
+  var apiBaseCopy = document.getElementById('key-api-base-copy');
   var errorBox = document.getElementById('key-error');
   var doneBtn = document.getElementById('key-done');
   var matrix = document.getElementById('key-matrix');
@@ -1424,6 +1427,9 @@
 
   function showResult(data) {
     dlg.classList.add('key-dialog--wide');
+    if (title) {
+      title.textContent = data.notice || 'Key created';
+    }
     form.hidden = true;
     errorBox.hidden = true;
     resultTitle.textContent = data.notice || 'Key created';
@@ -1436,6 +1442,19 @@
     resultLabel.hidden = sel.value === 'hermes';
     if (copyBtn) {
       copyBtn.textContent = 'Copy';
+    }
+    // The API base URL is the configured BASE_URL plus the /v1 prefix; it is
+    // only meaningful for an API key, so the other key kinds keep their guides.
+    var showBase = sel.value === 'api' && apiBaseBox && apiBaseURL;
+    if (apiBaseBox) {
+      apiBaseBox.hidden = !showBase;
+    }
+    if (showBase) {
+      var base = (apiBaseURL.getAttribute('data-base-url') || '').replace(/\/+$/, '');
+      apiBaseURL.textContent = base ? base + '/v1' : '';
+      if (apiBaseCopy) {
+        apiBaseCopy.textContent = 'Copy';
+      }
     }
     result.hidden = false;
   }
@@ -1645,6 +1664,12 @@
     window.mammothmailCopy.wire(copyBtn, {
       text: function () { return resultSecret.textContent; },
       select: resultSecret
+    });
+  }
+  if (apiBaseCopy) {
+    window.mammothmailCopy.wire(apiBaseCopy, {
+      text: function () { return apiBaseURL ? apiBaseURL.textContent : ''; },
+      select: apiBaseURL
     });
   }
 

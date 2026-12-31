@@ -132,6 +132,7 @@ table.dense .unread-pill,table.dense .pending-pill{padding:1px 9px}
 .ok{background:var(--mm-ok-bg);border:1px solid var(--mm-ok-border);color:#0f4f29;padding:10px 14px;border-radius:var(--mm-r)}
 .secret{border:1px solid var(--mm-warn-border);background:var(--mm-warn-bg);padding:14px 16px;border-radius:var(--mm-r);word-break:break-all;margin-bottom:16px}
 .secret pre{background:var(--mm-surface);border:1px solid var(--mm-warn-border);padding:10px 12px;margin:8px 0 10px;white-space:pre-wrap;word-break:break-all}
+.secret-row{display:flex;align-items:flex-start;gap:8px}.secret-row pre{flex:1 1 auto;min-width:0;margin:0}.secret-row button{flex:0 0 auto}#key-api-base .muted{margin:0 0 6px}
 .labelpill{display:inline-flex;align-items:center;gap:4px;background:var(--mm-subtle);color:var(--mm-text-2);border:1px solid var(--mm-border);border-radius:999px;padding:1px 8px;font-size:var(--mm-text-xs);vertical-align:middle}
 .labelpill span{overflow:hidden;text-overflow:ellipsis}
 
