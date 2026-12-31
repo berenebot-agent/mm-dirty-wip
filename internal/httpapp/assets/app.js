@@ -3446,7 +3446,10 @@ function aliasNameByAddress(list) {
     editor.setMX(!!(opt && opt.getAttribute('data-mx') === '1'));
   }
   if (addDomainEl) {
-    addDomainEl.addEventListener('change', refreshAddRequireAuth);
+    addDomainEl.addEventListener('change', function () {
+      refreshAddRequireAuth();
+      refreshAddSender();
+    });
   }
   var addAliasList = document.getElementById('inbox-add-alias-list');
   var addDefault = document.getElementById('inbox-add-default-sender');
@@ -3455,7 +3458,12 @@ function aliasNameByAddress(list) {
     var domainEl = document.querySelector('#inbox-dialog [name=domain]');
     var displayEl = document.querySelector('#inbox-dialog [name=display]');
     var local = localEl ? localEl.value.trim().toLowerCase() : '';
-    var domainName = domainEl ? domainEl.value.trim().toLowerCase() : '';
+    // The domain select's value is the domain ID; the option text is its name.
+    var domainName = '';
+    if (domainEl && domainEl.selectedIndex >= 0) {
+      var domainOpt = domainEl.options[domainEl.selectedIndex];
+      domainName = (domainOpt ? domainOpt.textContent : '').trim().toLowerCase();
+    }
     return {
       address: local && domainName ? local + '@' + domainName : '',
       name: displayEl ? displayEl.value.trim() : ''
@@ -3468,6 +3476,10 @@ function aliasNameByAddress(list) {
   var addDisplay = document.querySelector('#inbox-dialog [name=display]');
   if (addDisplay) {
     addDisplay.addEventListener('input', refreshAddSender);
+  }
+  var addLocal = document.querySelector('#inbox-dialog [name=local]');
+  if (addLocal) {
+    addLocal.addEventListener('input', refreshAddSender);
   }
   var aliasEditor = initAliasEditor({
     list: addAliasList,

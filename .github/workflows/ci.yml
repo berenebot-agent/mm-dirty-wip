@@ -80,6 +80,7 @@ jobs:
             node tests/release-config-check.cjs
             node tests/feedback-check.cjs
             node tests/inbox-allow-tab-check.cjs
+            node tests/inbox-add-default-sender-check.cjs
             node tests/bulk-selection-check.cjs
             node tests/connector-editor-check.cjs
             node tests/dkim-toggle-check.cjs

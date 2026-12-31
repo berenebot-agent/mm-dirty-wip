@@ -98,6 +98,10 @@ All notable changes to Mammoth Mail are documented here. This project follows
 
 ### Fixed
 
+- **The Add inbox dialog's Primary / Default Address shows the real address.**
+  Its primary option was labelled with the domain's internal ID
+  (`olympus@dom_…`) because the label read the domain select's value instead of
+  its option text.
 - **Retrying a draft send with the same `Idempotency-Key` works for every
   draft.** Reply drafts, drafts whose subject was derived or trimmed, and
   pending drafts sent directly answered `404` on retry although the message had
